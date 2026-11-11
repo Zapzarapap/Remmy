@@ -5,9 +5,9 @@ from __future__ import annotations
 import os
 import sys
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QLibraryInfo, QLocale, Qt, QTimer, QTranslator
 from PySide6.QtGui import QFont, QFontDatabase, QIcon
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication
 
 from . import APP_NAME, __version__
 from .core.storage import Storage
@@ -41,6 +41,11 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setStyle("Fusion")
+    # deutsche Texte für Standard-Elemente (Kontextmenüs, Dateidialoge)
+    translator = QTranslator(app)
+    if translator.load(QLocale(QLocale.German), "qtbase", "_",
+                       QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(translator)
     family = _load_fonts()
     font = QFont(family or "Segoe UI")
     font.setPixelSize(14)
@@ -59,11 +64,30 @@ def main(argv: list[str] | None = None) -> int:
 
     def after_start():
         if storage.problems:
-            QMessageBox.warning(win, "Hinweis", "\n\n".join(storage.problems))
+            win.notice("Hinweis", "\n\n".join(storage.problems))
             storage.problems.clear()
         for f in files:
             win.import_file(f)
     QTimer.singleShot(0, after_start)
+
+    smoke = os.environ.get("REMMY_SMOKE_TEST")
+    if smoke:  # Selbsttest für den automatischen Build: starten, prüfen, beenden
+        def report():
+            import json
+            ok = {
+                "version": __version__,
+                "font": family,
+                "icon": os.path.exists(icon_path),
+                "example": os.path.exists(os.path.join(ASSETS, "beispiel.json")),
+                "visible": win.isVisible(),
+                "platform": app.platformName(),
+            }
+            win.load_example()
+            ok["sets"] = len(storage.list_sets())
+            with open(smoke, "w", encoding="utf-8") as f:
+                json.dump(ok, f)
+            app.quit()
+        QTimer.singleShot(1500, report)
     return app.exec()
 
 

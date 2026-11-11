@@ -65,7 +65,8 @@ FORMAT_RULES = """FORMAT – halte dich exakt daran:
   – Keine Optionen wie „Alle genannten“, „Keine der Antworten“ oder offensichtliche Witzantworten.
   – Eine falsche Option darf nie wörtlich einer richtigen entsprechen.
   – Bei ca. 15 % der Karten mehrere richtige Optionen (in "correct" auflisten).
-• Verwende in Texten KEINE geraden Anführungszeichen ("), sondern „…“ oder '…'.
+• Verwende INNERHALB der Texte keine geraden Anführungszeichen ("), sondern „…“ oder '…' –
+  sonst wird das JSON ungültig.
 • Keine doppelten Fragen, kein Markdown innerhalb der Texte, Zeilenumbrüche nur als \\n."""
 
 

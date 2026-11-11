@@ -1,0 +1,111 @@
+{
+  "remmy": 1,
+  "title": "Beispiel: Logistik-Grundlagen",
+  "description": "Kleines Demo-Set – zeigt Karteikarten, Multiple Choice (auch mit mehreren richtigen Antworten), Kapitel und Erklärungen.",
+  "cards": [
+    {
+      "chapter": "Lagerprinzipien",
+      "tags": ["Grundlagen"],
+      "question": "Welches Entnahmeprinzip eignet sich für verderbliche Ware?",
+      "answer": "FIFO (First In – First Out): Die zuerst eingelagerte Ware wird zuerst entnommen.",
+      "correct": ["FIFO"],
+      "wrong": ["LIFO", "HIFO", "Festplatzsystem"],
+      "explanation": "Ältere Ware verlässt das Lager zuerst – so läuft nichts ab und Bestände bleiben frisch."
+    },
+    {
+      "chapter": "Lagerprinzipien",
+      "tags": ["Grundlagen"],
+      "question": "Was kennzeichnet die chaotische Lagerhaltung?",
+      "answer": "Artikel haben keinen festen Platz, sondern werden auf einen beliebigen freien Platz eingelagert; die Zuordnung verwaltet ein Lagerverwaltungssystem.",
+      "correct": ["Freie Platzwahl, verwaltet durch ein IT-System"],
+      "wrong": ["Jeder Artikel hat einen festen Stammplatz", "Lagerung strikt nach Artikelnummer", "Lagerung nach Eingangsdatum in Reihe"],
+      "explanation": "Vorteil: hohe Flächennutzung. Voraussetzung: ein zuverlässiges Lagerverwaltungssystem."
+    },
+    {
+      "chapter": "Lagerprinzipien",
+      "tags": ["Grundlagen"],
+      "question": "Nenne zwei Vorteile der Festplatzlagerung.",
+      "answer": "Einfache Orientierung ohne IT-Unterstützung und kurze Einarbeitung; Mitarbeiter finden Artikel auch bei Systemausfall.",
+      "explanation": "Der Nachteil ist der höhere Platzbedarf, weil Plätze auch bei Nullbestand reserviert bleiben."
+    },
+    {
+      "chapter": "Kennzahlen",
+      "tags": ["Kennzahlen", "Formel"],
+      "question": "Welche Größen gehen in die Lagerumschlagshäufigkeit ein?",
+      "answer": "Verbrauch (bzw. Wareneinsatz) einer Periode geteilt durch den durchschnittlichen Lagerbestand.",
+      "correct": ["Verbrauch pro Periode", "Durchschnittlicher Lagerbestand"],
+      "wrong": ["Wiederbeschaffungszeit", "Sicherheitsbestand", "Meldebestand"],
+      "explanation": "Umschlagshäufigkeit = Verbrauch / Ø Lagerbestand. Je höher, desto kürzer liegt die Ware."
+    },
+    {
+      "chapter": "Kennzahlen",
+      "tags": ["Kennzahlen", "Formel"],
+      "question": "Wie berechnet man den Meldebestand?",
+      "answer": "Meldebestand = Tagesverbrauch × Wiederbeschaffungszeit + Sicherheitsbestand.",
+      "correct": ["Tagesverbrauch × Wiederbeschaffungszeit + Sicherheitsbestand"],
+      "wrong": ["Höchstbestand − Sicherheitsbestand", "Tagesverbrauch × Lagerdauer", "Bestellmenge ÷ Tagesverbrauch"],
+      "explanation": "Beim Erreichen des Meldebestands wird bestellt, damit die Lieferung kommt, bevor der Sicherheitsbestand angegriffen wird."
+    },
+    {
+      "chapter": "Kennzahlen",
+      "tags": ["Kennzahlen"],
+      "question": "Welche Aufgabe hat der Sicherheitsbestand?",
+      "answer": "Er puffert unvorhergesehene Schwankungen in Verbrauch und Lieferzeit ab und schützt vor Fehlmengen.",
+      "correct": ["Schutz vor Fehlmengen bei Schwankungen"],
+      "wrong": ["Er löst automatisch eine Bestellung aus", "Er senkt die Kapitalbindung", "Er bestimmt die optimale Bestellmenge"],
+      "explanation": "Der Sicherheitsbestand (auch eiserner Bestand) wird im Normalfall nicht angegriffen."
+    },
+    {
+      "chapter": "Beschaffung",
+      "tags": ["Analyse"],
+      "question": "Was sagt eine ABC-Analyse aus?",
+      "answer": "Sie teilt Artikel nach ihrem Wertanteil ein: Wenige A-Artikel machen den Großteil des Verbrauchswerts aus, viele C-Artikel nur einen kleinen Teil.",
+      "correct": ["Einteilung nach Wertanteil am Gesamtverbrauch"],
+      "wrong": ["Einteilung nach Verbrauchsschwankung", "Einteilung nach Lieferantenbewertung", "Einteilung nach Lagerplatzgröße"],
+      "explanation": "Die Einteilung nach Verbrauchsschwankung ist die XYZ-Analyse – beide werden oft kombiniert."
+    },
+    {
+      "chapter": "Beschaffung",
+      "tags": ["Analyse"],
+      "question": "Welche Aussagen zu X-Artikeln (XYZ-Analyse) treffen zu?",
+      "answer": "X-Artikel haben einen gleichmäßigen Verbrauch und lassen sich gut vorhersagen – ideal für Just-in-Time.",
+      "correct": ["Gleichmäßiger Verbrauch", "Gut prognostizierbar"],
+      "wrong": ["Stark schwankender Verbrauch", "Hoher Wertanteil per Definition", "Werden nur auf Bestellung beschafft"],
+      "explanation": "X = konstant, Y = schwankend (z. B. saisonal), Z = unregelmäßig."
+    },
+    {
+      "chapter": "Beschaffung",
+      "tags": ["Formel"],
+      "question": "Welche zwei Kostenarten gleicht die optimale Bestellmenge nach Andler aus?",
+      "answer": "Bestellfixe Kosten und Lagerhaltungskosten.",
+      "correct": ["Bestellfixe Kosten", "Lagerhaltungskosten"],
+      "wrong": ["Transportversicherung", "Personalkosten im Vertrieb", "Abschreibungen auf Gebäude"],
+      "explanation": "Große Bestellmengen sparen Bestellkosten, erhöhen aber die Lagerkosten – die Andler-Formel findet das Minimum der Summe."
+    },
+    {
+      "chapter": "Kommissionierung",
+      "tags": ["Prozesse"],
+      "question": "Was versteht man unter dem Prinzip „Ware zum Mann“?",
+      "answer": "Die Ware wird automatisch zum feststehenden Kommissionierer gebracht, statt dass er zum Lagerplatz läuft.",
+      "correct": ["Ware kommt automatisch zum Kommissionierplatz"],
+      "wrong": ["Kommissionierer läuft mit Liste durch die Regalgassen", "Kunde holt Ware selbst im Lager ab", "Ware wird direkt vom Wareneingang verladen"],
+      "explanation": "Spart Wegezeiten und ist typisch für automatische Kleinteilelager (AKL)."
+    },
+    {
+      "chapter": "Kommissionierung",
+      "tags": ["Prozesse"],
+      "question": "Worin unterscheiden sich einstufige und zweistufige Kommissionierung?",
+      "answer": "Einstufig: Aufträge werden direkt einzeln gepickt. Zweistufig: Erst werden mehrere Aufträge gesammelt artikelweise gepickt, dann auf die einzelnen Aufträge verteilt.",
+      "explanation": "Zweistufig lohnt sich bei vielen kleinen Aufträgen mit überschneidenden Artikeln (z. B. E-Commerce)."
+    },
+    {
+      "chapter": "Kommissionierung",
+      "tags": ["Prozesse"],
+      "question": "Was bedeutet Cross-Docking?",
+      "answer": "Ware wird im Umschlagpunkt ohne Einlagerung direkt vom Wareneingang zum Warenausgang umgeschlagen.",
+      "correct": ["Umschlag ohne Zwischenlagerung"],
+      "wrong": ["Doppelte Einlagerung zur Sicherheit", "Kommissionierung durch zwei Personen", "Rücksendung an den Lieferanten"],
+      "explanation": "Reduziert Lagerbestände und Durchlaufzeit – erfordert aber genaue Abstimmung der Lieferungen."
+    }
+  ]
+}

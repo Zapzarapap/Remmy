@@ -172,6 +172,15 @@ class MainWindow(QMainWindow):
         box.exec()
         return box.clickedButton() is ok
 
+    def notice(self, title: str, text: str):
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(title)
+        box.setText(f"<b>{title}</b>")
+        box.setInformativeText(text)
+        box.addButton("OK", QMessageBox.AcceptRole)
+        box.exec()
+
     def _update_chrome(self):
         page = self.stack.currentWidget()
         self.back_btn.setVisible(page is not self.library)
@@ -378,7 +387,7 @@ class MainWindow(QMainWindow):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(cs.to_json())
         except OSError as e:
-            QMessageBox.warning(self, "Export fehlgeschlagen", str(e))
+            self.notice("Export fehlgeschlagen", str(e))
             return
         self.toast(f"Exportiert: {os.path.basename(path)}")
 

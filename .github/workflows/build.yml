@@ -1,0 +1,78 @@
+name: Build Remmy.exe
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Abhängigkeiten installieren
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q tests
+
+      - name: Remmy.exe bauen
+        run: python -m PyInstaller --noconfirm --clean Remmy.spec
+
+      - name: Selbsttest der fertigen .exe
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP "remmy-smoke"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          $env:REMMY_DATA_DIR = $data
+          $env:REMMY_SMOKE_TEST = Join-Path $data "smoke.json"
+          $p = Start-Process -FilePath "dist\Remmy.exe" -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "Remmy.exe hat sich nicht beendet" }
+          if (-not (Test-Path $env:REMMY_SMOKE_TEST)) { throw "Selbsttest hat kein Ergebnis geschrieben (Exit $($p.ExitCode))" }
+          $r = Get-Content $env:REMMY_SMOKE_TEST -Raw | ConvertFrom-Json
+          $r | Format-List
+          if ($r.font -ne "Inter" -or -not $r.icon -or -not $r.example -or -not $r.visible -or $r.sets -ne 1) {
+            throw "Selbsttest fehlgeschlagen"
+          }
+          "{0:N1} MB" -f ((Get-Item dist\Remmy.exe).Length / 1MB)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Remmy-Windows
+          path: dist/Remmy.exe
+          if-no-files-found: error
+
+      - name: Release aktualisieren
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(python -c "import remmy; print(remmy.__version__)")
+          TAG="v$VERSION"
+          NOTES="Automatischer Build von Commit ${GITHUB_SHA::7}.
+
+          **Remmy.exe** herunterladen und starten – keine Installation nötig.
+          Beim ersten Start zeigt Windows evtl. eine SmartScreen-Warnung: *Weitere Informationen → Trotzdem ausführen*."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --cleanup-tag --yes
+            sleep 3
+          fi
+          gh release create "$TAG" dist/Remmy.exe --target "$GITHUB_SHA" --title "Remmy $VERSION" --notes "$NOTES" --latest

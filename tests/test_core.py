@@ -244,3 +244,13 @@ def test_streak():
 def test_prompt():
     p = build_prompt("Thermodynamik", 25, "exam", "most", "de", "Fokus Hauptsätze", True)
     assert "Thermodynamik" in p and "25" in p and "Fokus Hauptsätze" in p and "```json" in p
+
+
+def test_prompt_md_in_sync():
+    import os
+    root = os.path.join(os.path.dirname(__file__), "..")
+    text = open(os.path.join(root, "PROMPT.md"), encoding="utf-8").read()
+    assert build_prompt("", 30) in text, "PROMPT.md veraltet – tools/make_prompt_md.py ausführen"
+    a = open(os.path.join(root, "examples", "beispiel.json"), encoding="utf-8").read()
+    b = open(os.path.join(root, "remmy", "assets", "beispiel.json"), encoding="utf-8").read()
+    assert a == b

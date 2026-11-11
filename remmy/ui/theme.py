@@ -334,23 +334,23 @@ QLineEdit[error="true"], QPlainTextEdit[error="true"] {{ border-color: {c['dange
 QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{ color: {c['faint']}; background: {c['surface2']}; }}
 QComboBox {{ padding-right: 28px; }}
 QComboBox::drop-down {{ border: none; width: 26px; subcontrol-origin: padding; subcontrol-position: right center; }}
-QComboBox::down-arrow {{ image: url({img['chev']}); width: 12px; height: 12px; }}
+QComboBox::down-arrow {{ image: url("{img['chev']}"); width: 12px; height: 12px; }}
 QComboBox QAbstractItemView {{ background: {c['surface']}; border: 1px solid {c['border']}; border-radius: 8px;
     padding: 4px; selection-background-color: {c['surface2']}; selection-color: {c['text']}; outline: none; }}
-QSpinBox {{ padding-right: 24px; }}
+QSpinBox {{ padding-right: 24px; padding-left: 12px; }}
 QSpinBox::up-button, QSpinBox::down-button {{ border: none; width: 22px; background: transparent;
     subcontrol-origin: border; }}
 QSpinBox::up-button {{ subcontrol-position: top right; margin-top: 3px; margin-right: 3px; }}
 QSpinBox::down-button {{ subcontrol-position: bottom right; margin-bottom: 3px; margin-right: 3px; }}
-QSpinBox::up-arrow {{ image: url({img['chev_up']}); width: 10px; height: 10px; }}
-QSpinBox::down-arrow {{ image: url({img['chev']}); width: 10px; height: 10px; }}
+QSpinBox::up-arrow {{ image: url("{img['chev_up']}"); width: 10px; height: 10px; }}
+QSpinBox::down-arrow {{ image: url("{img['chev']}"); width: 10px; height: 10px; }}
 QSpinBox::up-button:hover, QSpinBox::down-button:hover {{ background: {c['surface2']}; border-radius: 4px; }}
 
 QCheckBox {{ spacing: 9px; }}
 QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid {c['border_strong']};
                        background: {c['surface']}; }}
 QCheckBox::indicator:hover {{ border-color: {c['accent']}; }}
-QCheckBox::indicator:checked {{ background: {c['accent']}; border-color: {c['accent']}; image: url({img['check']}); }}
+QCheckBox::indicator:checked {{ background: {c['accent']}; border-color: {c['accent']}; image: url("{img['check']}"); }}
 QCheckBox:disabled {{ color: {c['faint']}; }}
 
 QListWidget, QTableWidget {{ background: {c['surface']}; border: 1px solid {c['border']}; border-radius: 10px;
@@ -360,7 +360,7 @@ QListWidget::item:hover {{ background: {c['surface2']}; }}
 QListWidget::item:selected {{ background: {c['accent_soft']}; color: {c['text']}; }}
 QListWidget::indicator, QTableWidget::indicator {{ width: 16px; height: 16px; border-radius: 4px;
     border: 1.5px solid {c['border_strong']}; background: {c['surface']}; }}
-QListWidget::indicator:checked {{ background: {c['accent']}; border-color: {c['accent']}; image: url({img['check']}); }}
+QListWidget::indicator:checked {{ background: {c['accent']}; border-color: {c['accent']}; image: url("{img['check']}"); }}
 QTableWidget::item {{ padding: 6px 8px; border: none; }}
 QTableWidget::item:hover {{ background: {c['surface2']}; }}
 QTableWidget::item:selected {{ background: {c['accent_soft']}; color: {c['text']}; }}
@@ -402,6 +402,17 @@ QSplitter::handle {{ background: transparent; }}
 
 
 def apply_theme(app, mode: str) -> None:
+    # Fensterrahmen/Titelleiste dem gewählten Design anpassen (Qt >= 6.8)
+    try:
+        hints = QGuiApplication.styleHints()
+        if mode == "dark":
+            hints.setColorScheme(Qt.ColorScheme.Dark)
+        elif mode == "light":
+            hints.setColorScheme(Qt.ColorScheme.Light)
+        else:
+            hints.unsetColorScheme()
+    except Exception:
+        pass
     dark = mode == "dark" or (mode == "system" and system_is_dark())
     theme.mode = "dark" if dark else "light"
     theme.c = dict(DARK if dark else LIGHT)

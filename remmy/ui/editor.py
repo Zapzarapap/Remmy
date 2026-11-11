@@ -98,8 +98,8 @@ class EditorPage(QWidget):
         self.search.textChanged.connect(self._apply_search)
         ll.addWidget(self.search)
         self.list = QListWidget()
-        self.list.setWordWrap(True)
-        self.list.setTextElideMode(Qt.ElideNone)
+        self.list.setWordWrap(False)
+        self.list.setTextElideMode(Qt.ElideRight)
         self.list.setResizeMode(QListWidget.Adjust)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.list.currentRowChanged.connect(self._select)
@@ -245,8 +245,6 @@ class EditorPage(QWidget):
 
     def _item_text(self, c: Card) -> str:
         q = c.question.strip().replace("\n", " ") or "(neue Karte)"
-        if len(q) > 90:
-            q = q[:88] + "…"
         bits = []
         if c.chapter:
             bits.append(c.chapter)
@@ -443,7 +441,7 @@ class EditorPage(QWidget):
                 self.search.clear()
                 self.list.setCurrentRow(idx)
             msg = "\n".join(e.errors[:6]).replace("\"question\"", "Frage").replace("\"answer\"", "Antwort")
-            QMessageBox.warning(self, "Noch nicht ganz fertig", msg)
+            self.win.notice("Noch nicht ganz fertig", msg)
             return False
         st = self.win.storage
         if self.set_id:

@@ -11,12 +11,20 @@ mit **Leitner-System**, Prüfungsmodus und Statistik. Alles bleibt lokal auf dei
 
 ## Download
 
-**[Remmy.exe herunterladen](../../releases/latest/download/Remmy.exe)** – eine Datei, keine Installation.
+Unter **[Releases](../../releases/latest)** gibt es zwei Varianten:
 
-Beim ersten Start zeigt Windows eine SmartScreen-Warnung, weil die Datei nicht signiert ist:
+- **Remmy-Setup-x.y.z.exe** (empfohlen): installiert Remmy für deinen Benutzer, ohne Administratorrechte,
+  mit Startmenü-Eintrag und Deinstallation über die Windows-Einstellungen.
+- **Remmy-x.y.z-portable.zip**: ohne Installation – entpacken und `Remmy.exe` im Ordner starten.
+
+Dein Lernstand liegt getrennt vom Programm und bleibt bei Updates und beim Deinstallieren erhalten.
+Für ein Update einfach das neue Setup ausführen.
+
+Die Dateien sind nicht signiert. Windows zeigt deshalb evtl. *„Der Computer wurde durch Windows geschützt“*:
 *Weitere Informationen → Trotzdem ausführen*.
 
-Jeder Push auf `main` baut die .exe automatisch neu (Tab **Actions**) und aktualisiert das Release.
+Jeder Push auf `main` baut Setup und ZIP automatisch neu (Tab **Actions**): Tests, Build, Installieren/Starten/
+Deinstallieren als Selbsttest, Virenscan mit Windows Defender, danach wird das Release aktualisiert.
 
 ## In einer Minute zum ersten Lernset
 
@@ -95,7 +103,8 @@ Einstellungen sind einfache JSON-Dateien; zum Sichern oder Umziehen den Ordner k
 pip install -r requirements-dev.txt
 python run_remmy.py                 # starten
 python -m pytest -q tests           # Tests
-python -m PyInstaller Remmy.spec    # dist/Remmy.exe
+python -m PyInstaller Remmy.spec    # dist/Remmy/Remmy.exe
+iscc /DAppVersion=1.0.1 installer\remmy.iss   # dist/Remmy-Setup.exe (Inno Setup 6)
 ```
 
 Python 3.13, PySide6 (Qt 6). Schrift: [Inter](https://rsms.me/inter/) (SIL Open Font License).

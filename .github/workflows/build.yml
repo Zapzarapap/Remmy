@@ -1,4 +1,4 @@
-name: Build Remmy.exe
+name: Build Remmy
 
 on:
   push:
@@ -26,37 +26,85 @@ jobs:
           cache-dependency-path: requirements-dev.txt
 
       - name: Abhängigkeiten installieren
-        run: python -m pip install -r requirements-dev.txt
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip wheel
+          python -m pip install -r requirements.txt pytest
+          # PyInstaller mit selbst kompiliertem Startbaustein (bootloader).
+          # Der vorgefertigte Baustein ist bei Virenscannern bekannt und löst
+          # oft Fehlalarme aus – ein eigener Build vermeidet das weitgehend.
+          $env:PYINSTALLER_COMPILE_BOOTLOADER = "1"
+          $ver = (Select-String -Path requirements-dev.txt -Pattern 'pyinstaller==(.+)').Matches[0].Groups[1].Value
+          python -m pip install --no-binary pyinstaller --no-cache-dir "pyinstaller==$ver"
 
       - name: Tests
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q tests
 
-      - name: Remmy.exe bauen
+      - name: Programmordner bauen
         run: python -m PyInstaller --noconfirm --clean Remmy.spec
 
-      - name: Selbsttest der fertigen .exe
+      - name: Installationsprogramm bauen
         shell: pwsh
         run: |
+          $version = python -c "import remmy; print(remmy.__version__)"
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          & $iscc /Qp "/DAppVersion=$version" installer\remmy.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup fehlgeschlagen" }
+          Rename-Item dist\Remmy-Setup.exe "Remmy-Setup-$version.exe"
+          Compress-Archive -Path dist\Remmy -DestinationPath "dist\Remmy-$version-portable.zip"
+          Get-ChildItem dist -File | Format-Table Name, @{n="MB";e={"{0:N1}" -f ($_.Length/1MB)}}
+
+      - name: Selbsttest – installieren, starten, deinstallieren
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "RemmyInstall"
           $data = Join-Path $env:RUNNER_TEMP "remmy-smoke"
           New-Item -ItemType Directory -Force $data | Out-Null
+          $setup = Start-Process "dist\Remmy-Setup-$env:VERSION.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER","/NORESTART","/DIR=`"$dir`"" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Installation fehlgeschlagen ($($setup.ExitCode))" }
+          if (-not (Test-Path "$dir\Remmy.exe")) { throw "Remmy.exe wurde nicht installiert" }
           $env:REMMY_DATA_DIR = $data
           $env:REMMY_SMOKE_TEST = Join-Path $data "smoke.json"
-          $p = Start-Process -FilePath "dist\Remmy.exe" -PassThru
+          $p = Start-Process -FilePath "$dir\Remmy.exe" -PassThru
           if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "Remmy.exe hat sich nicht beendet" }
           if (-not (Test-Path $env:REMMY_SMOKE_TEST)) { throw "Selbsttest hat kein Ergebnis geschrieben (Exit $($p.ExitCode))" }
           $r = Get-Content $env:REMMY_SMOKE_TEST -Raw | ConvertFrom-Json
           $r | Format-List
-          if ($r.font -ne "Inter" -or -not $r.icon -or -not $r.example -or -not $r.visible -or $r.sets -ne 1) {
+          if ($r.version -ne $env:VERSION -or $r.font -ne "Inter" -or -not $r.icon -or -not $r.example -or -not $r.visible -or $r.sets -ne 1) {
             throw "Selbsttest fehlgeschlagen"
           }
-          "{0:N1} MB" -f ((Get-Item dist\Remmy.exe).Length / 1MB)
+          (Get-Item "$dir\Remmy.exe").VersionInfo | Format-List ProductName, FileDescription, FileVersion, CompanyName
+          $un = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -PassThru -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path "$dir\Remmy.exe") { throw "Deinstallation hat Remmy.exe nicht entfernt" }
+          if (-not (Test-Path (Join-Path $data "sets"))) { throw "Deinstallation hat Lerndaten gelöscht" }
+          "Installieren, Starten und Deinstallieren ok"
+
+      - name: Windows-Defender-Scan
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          if (-not (Test-Path $mp)) { "Defender auf dem Runner nicht verfügbar – übersprungen"; exit 0 }
+          & $mp -SignatureUpdate | Out-Null
+          foreach ($f in @("dist\Remmy-Setup-$env:VERSION.exe", "dist\Remmy\Remmy.exe")) {
+            $full = (Resolve-Path $f).Path
+            $out = & $mp -Scan -ScanType 3 -File $full -DisableRemediation 2>&1 | Out-String
+            "$f`n$out"
+            if ($LASTEXITCODE -eq 2) { throw "Windows Defender meldet eine Bedrohung in $f" }
+          }
 
       - uses: actions/upload-artifact@v4
         with:
           name: Remmy-Windows
-          path: dist/Remmy.exe
+          path: |
+            dist/Remmy-Setup-*.exe
+            dist/Remmy-*-portable.zip
           if-no-files-found: error
 
       - name: Release aktualisieren
@@ -65,14 +113,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(python -c "import remmy; print(remmy.__version__)")
           TAG="v$VERSION"
           NOTES="Automatischer Build von Commit ${GITHUB_SHA::7}.
 
-          **Remmy.exe** herunterladen und starten – keine Installation nötig.
-          Beim ersten Start zeigt Windows evtl. eine SmartScreen-Warnung: *Weitere Informationen → Trotzdem ausführen*."
+          **Remmy-Setup-$VERSION.exe** herunterladen und ausführen. Keine Administratorrechte nötig,
+          Remmy erscheint danach im Startmenü. Dein Lernstand bleibt bei Updates und beim Deinstallieren erhalten.
+
+          Alternativ ohne Installation: **Remmy-$VERSION-portable.zip** entpacken und \`Remmy.exe\` starten."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release delete "$TAG" --cleanup-tag --yes
             sleep 3
           fi
-          gh release create "$TAG" dist/Remmy.exe --target "$GITHUB_SHA" --title "Remmy $VERSION" --notes "$NOTES" --latest
+          gh release create "$TAG" "dist/Remmy-Setup-$VERSION.exe" "dist/Remmy-$VERSION-portable.zip" \
+            --target "$GITHUB_SHA" --title "Remmy $VERSION" --notes "$NOTES" --latest

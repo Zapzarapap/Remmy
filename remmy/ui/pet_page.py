@@ -271,7 +271,7 @@ class PetPage(QWidget):
         name_row.addWidget(edit)
         name_row.addStretch(1)
         titles.addLayout(name_row)
-        titles.addWidget(label(f"{ANIMAL_NAMES[pet.animal]} · {BY_ID[pet.setup.habitat].name}", "muted"))
+        titles.addWidget(label(f"{ANIMAL_NAMES[pet.animal]} · {BY_ID[pet.setup.habitat].name}", "muted", wrap=True))
         head.addLayout(titles, 1)
         self.balance = coin_label(f"{pet.tokens} Tokens", "h2", 3)
         head.addWidget(self.balance, 0, Qt.AlignVCenter)
@@ -293,7 +293,7 @@ class PetPage(QWidget):
         snack_row.addWidget(label("SNACKS", "caps"))
         snacks = pet.snacks_for_pet()
         if not snacks:
-            snack_row.addWidget(label("Noch keine Snacks – im Shop unter „Snacks“ kaufen.", "small"))
+            snack_row.addWidget(label("Noch keine Snacks – im Shop unter „Snacks“ kaufen.", "small", wrap=True), 3)
         for it, n in snacks:
             b = button(f"{it.name} · {n}", size="sm", tip=f"{pet.name} {it.name} geben")
             b.setIcon(QPixmap(pixmap(item_image(it.id), 2)))
@@ -301,7 +301,9 @@ class PetPage(QWidget):
             b.clicked.connect(lambda _=False, i=it.id: self.feed(i))
             snack_row.addWidget(b)
         snack_row.addStretch(1)
-        snack_row.addWidget(label(f"Tipp: Klick auf {pet.name} zum Streicheln", "small"))
+        tip = label(f"Tipp: Klick auf {pet.name} zum Streicheln", "small", wrap=True)
+        tip.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        snack_row.addWidget(tip, 2)
         sl.addLayout(snack_row)
         L.addWidget(sc_card)
 
@@ -309,7 +311,9 @@ class PetPage(QWidget):
         top = QHBoxLayout()
         top.addWidget(label("Shop", "h2"))
         top.addStretch(1)
-        top.addWidget(label("1 Token pro Karte · +5 pro Durchlauf · Bonus für Lernserien und Prüfungen", "small"))
+        info = label("1 Token pro Karte · +5 pro Durchlauf · Bonus für Lernserien und Prüfungen", "small", wrap=True)
+        info.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        top.addWidget(info, 1)
         shl.addLayout(top)
         self.tabs = QTabBar()
         self.tabs.setDrawBase(False)
@@ -334,20 +338,24 @@ class PetPage(QWidget):
         # 72 = Seitenränder, 14 = Platz für die Scrollleiste
         return max(280, min(1000, self.width() - 72 - 14))
 
-    def _cols(self) -> int:
+    def _cols(self, card_min: int = 0) -> int:
         w = self._avail_width() - 40
-        if self.kind == "habitat":
-            return max(1, min(3, w // 250))
-        return max(2, min(4, w // 190))
+        if not card_min:
+            card_min = 250 if self.kind == "habitat" else 190
+        most = 3 if self.kind == "habitat" else 4
+        return max(1, min(most, (w + 12) // (card_min + 12)))
 
     def _fill_grid(self):
         clear_layout(self.grid)
         pet = self.win.pet
         items = [i for i in ITEMS if i.kind == self.kind and pet.available(i)]
-        cols = self._cols()
+        cards = [ItemCard(self, it) for it in items]
+        card_min = max([c.minimumSizeHint().width() for c in cards] + [0])
+        self._card_min = card_min
+        cols = self._cols(card_min)
         self._grid_cols = cols
-        for i, it in enumerate(items):
-            self.grid.addWidget(ItemCard(self, it), i // cols, i % cols)
+        for i, c in enumerate(cards):
+            self.grid.addWidget(c, i // cols, i % cols)
         for c in range(4):
             self.grid.setColumnStretch(c, 1 if c < cols else 0)
 
@@ -372,7 +380,7 @@ class PetPage(QWidget):
         if self.scene is None:
             return
         self._fit_scene()
-        if getattr(self, "_grid_cols", 0) and self._cols() != self._grid_cols:
+        if getattr(self, "_grid_cols", 0) and self._cols(getattr(self, "_card_min", 0)) != self._grid_cols:
             self._fill_grid()
 
     def showEvent(self, e):

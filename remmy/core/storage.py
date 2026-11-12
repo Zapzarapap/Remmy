@@ -32,6 +32,7 @@ DEFAULT_SETTINGS = {
     "exam_kind": "mixed",
     "exam_minutes": 0,
     "seen_welcome": False,
+    "pet_mode": False,
 }
 
 

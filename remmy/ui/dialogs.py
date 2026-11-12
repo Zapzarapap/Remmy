@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QGridLayout, QHBoxLayout, QLineEdit,
                                QPlainTextEdit, QSpinBox, QVBoxLayout, QWidget)
@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QGridLayout, QHBox
 from .. import __version__
 from ..core.cardformat import FormatError, parse_text
 from ..core.prompt import DIFFICULTIES, LANGUAGES, build_prompt
-from .widgets import ToggleSwitch, button, card, divider, hbox, label, set_prop
+from .widgets import Segmented, ToggleSwitch, button, card, divider, hbox, label, set_prop
 
 
 class BaseDialog(QDialog):
@@ -208,13 +208,33 @@ class SettingsDialog(BaseDialog):
         pet_txt = QVBoxLayout()
         pet_txt.setSpacing(2)
         pet_txt.addWidget(label("Pet Mode", "h3"))
-        pet_txt.addWidget(label("Ein kleines Pixel-Haustier lebt unten rechts. Mit Tokens aus deinen Lerndurchläufen "
+        pet_txt.addWidget(label("Ein kleines Pixel-Haustier lebt unten am Fensterrand. Mit Tokens aus deinen Lerndurchläufen "
                                 "kaufst du Snacks, Spielzeug, Rückzugsorte und Lebensräume. Tokens sammelst du "
                                 "auch, während der Modus aus ist.", "small", wrap=True))
         pet_row.addLayout(pet_txt, 1)
         self.pet_mode = ToggleSwitch(bool(s.get("pet_mode", False)))
         pet_row.addWidget(self.pet_mode, 0, Qt.AlignTop)
         self.lay.addLayout(pet_row)
+        self.pet_opts = QWidget()
+        po = QGridLayout(self.pet_opts)
+        po.setContentsMargins(0, 4, 0, 0)
+        po.setHorizontalSpacing(16)
+        po.setVerticalSpacing(8)
+        po.addWidget(label("Platz im Fenster"), 0, 0)
+        self.pet_side = Segmented({"left": "Links", "right": "Rechts"}, s.get("pet_side", "right"))
+        po.addWidget(self.pet_side, 0, 1, Qt.AlignRight)
+        calm_txt = QVBoxLayout()
+        calm_txt.setSpacing(2)
+        calm_txt.addWidget(label("Ruhiger Modus"))
+        calm_txt.addWidget(label("In Bibliothek und Set-Ansicht döst dein Tier meist und läuft nur selten ein "
+                                 "paar Schritte. Die große Haustier-Seite bleibt lebendig.", "small", wrap=True))
+        po.addLayout(calm_txt, 1, 0)
+        self.pet_calm = ToggleSwitch(bool(s.get("pet_calm", True)))
+        po.addWidget(self.pet_calm, 1, 1, Qt.AlignRight | Qt.AlignTop)
+        po.setColumnStretch(0, 1)
+        self.lay.addWidget(self.pet_opts)
+        self.pet_opts.setVisible(self.pet_mode.isChecked())
+        self.pet_mode.toggled.connect(self._pet_toggled)
         self.lay.addSpacing(6)
         self.lay.addWidget(divider())
         self.lay.addSpacing(4)
@@ -235,11 +255,21 @@ class SettingsDialog(BaseDialog):
         ok.clicked.connect(self.save)
         self.lay.addLayout(hbox(None, cancel, ok))
 
+    def _pet_toggled(self, on: bool):
+        self.pet_opts.setVisible(on)
+        QTimer.singleShot(0, self._fit)
+
+    def _fit(self):
+        self.layout().activate()
+        self.resize(self.width(), self.sizeHint().height())
+
     def save(self):
         s = self.storage.settings
         s["theme"] = self.theme.currentData()
         s["requeue_wrong"] = self.requeue.isChecked()
         s["pet_mode"] = self.pet_mode.isChecked()
+        s["pet_side"] = self.pet_side.value()
+        s["pet_calm"] = self.pet_calm.isChecked()
         self.storage.save_settings()
         self.accept()
 

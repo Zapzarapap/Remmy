@@ -190,7 +190,7 @@ class PetPage(QWidget):
         L.addWidget(label("Wähle dein Haustier" if not pet.has_pet else "Tier wechseln", "h1"))
         if not pet.has_pet:
             gift = "" if pet.gift_received else f" Zum Start bekommst du {WELCOME_GIFT} Tokens geschenkt."
-            L.addWidget(label("Dein Tier lebt unten rechts in Remmy und freut sich über jeden Lerndurchlauf. "
+            L.addWidget(label("Dein Tier lebt unten am Fensterrand von Remmy und freut sich über jeden Lerndurchlauf. "
                               "Für jede Karte gibt es Tokens, davon kaufst du Snacks, Spielzeug, Rückzugsorte "
                               f"und neue Lebensräume.{gift}", "muted", wrap=True))
         else:
@@ -329,11 +329,22 @@ class PetPage(QWidget):
         self._fill_grid()
         self._fit_scene()
 
+    def _avail_width(self) -> int:
+        # Breite des sichtbaren Bereichs (nicht des Inhalts) – sonst wächst die Seite nie zurück
+        return min(1000, self.area.viewport().width() - 72)
+
+    def _cols(self) -> int:
+        w = self._avail_width() - 40
+        if self.kind == "habitat":
+            return max(1, min(3, w // 250))
+        return max(2, min(4, w // 190))
+
     def _fill_grid(self):
         clear_layout(self.grid)
         pet = self.win.pet
         items = [i for i in ITEMS if i.kind == self.kind and pet.available(i)]
-        cols = 3 if self.kind == "habitat" else 4
+        cols = self._cols()
+        self._grid_cols = cols
         for i, it in enumerate(items):
             self.grid.addWidget(ItemCard(self, it), i // cols, i % cols)
         for c in range(4):
@@ -346,14 +357,16 @@ class PetPage(QWidget):
     def _fit_scene(self):
         if self.scene is None:
             return
-        avail = max(300, self.content.width() - 28)
-        s = max(3, min(8, avail // 104))
+        avail = max(300, self._avail_width() - 30)
+        s = max(2, min(8, avail // 104))
         if s != self.scene.scale:
             self.scene.set_scale(s)
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self._fit_scene()
+        if self.scene is not None and getattr(self, "_grid_cols", 0) and self._cols() != self._grid_cols:
+            self._fill_grid()
 
     def showEvent(self, e):
         super().showEvent(e)

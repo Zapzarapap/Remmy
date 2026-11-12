@@ -20,12 +20,12 @@ from .dialogs import (ImportConflictDialog, PasteDialog, PromptDialog, SettingsD
 from .editor import EditorPage
 from .exam import ExamPage
 from .library import LibraryPage
-from .pet_corner import MiniPet, PetCorner
+from .pet_corner import MiniPet, PetStrip
 from .pet_page import PetPage, coin_label
 from .setpage import SetPage
 from .study import StudyPage
 from .theme import apply_theme, make_pixmap, theme
-from .widgets import BottomSpace, ClickableFrame, Toast, button, label, refresh_icons
+from .widgets import ClickableFrame, Toast, WheelGuard, button, label, refresh_icons
 
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
 
@@ -35,6 +35,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.storage = storage
         self.pet = PetState(storage.root)
+        self._wheel_guard = WheelGuard(self)
+        QApplication.instance().installEventFilter(self._wheel_guard)
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(900, 640)
         self.setAcceptDrops(True)
@@ -93,6 +95,10 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
         lay.addWidget(self.stack, 1)
+        self.pet_strip = PetStrip(self)
+        self.pet_strip.open_page.connect(self.go_pet)
+        self.pet_strip.hide()
+        lay.addWidget(self.pet_strip)
         self.library = LibraryPage(self)
         self.setpage = SetPage(self)
         self.study = StudyPage(self)
@@ -102,10 +108,7 @@ class MainWindow(QMainWindow):
         for p in (self.library, self.setpage, self.study, self.exam, self.editor, self.petpage):
             self.stack.addWidget(p)
 
-        self.corner = PetCorner(self, root)
-        self.corner.open_page.connect(self.go_pet)
         self.mini = MiniPet(self, root)
-        self.corner.hide()
         self.mini.hide()
         self._toast = Toast(root)
         self._shortcuts()
@@ -238,41 +241,36 @@ class MainWindow(QMainWindow):
     def pet_changed(self, reload_scene: bool = True):
         """Nach Kauf, Fütterung, Tier-/Namenswechsel: Anzeigen aktualisieren."""
         self.token_label.text_label.setText(str(self.pet.tokens))
-        self.corner.refresh(reload_scene)
+        self.pet_strip.refresh(reload_scene)
         self.mini.refresh(reload_scene)
         self.update_pet_overlays()
 
     def update_pet_overlays(self):
-        if not hasattr(self, "corner"):
+        if not hasattr(self, "pet_strip"):
             return
         on = self.pet_mode_on
         has = on and self.pet.has_pet
         page = self.stack.currentWidget()
         self.token_chip.setVisible(on)
         self.token_label.text_label.setText(str(self.pet.tokens))
-        show_corner = has and (page is self.library or (
-            page is self.setpage and self.setpage.stack.currentWidget() is not self.setpage.cards_tab))
+        show_strip = has and page in (self.library, self.setpage)
         show_mini = has and page in (self.study, self.exam)
-        if show_corner and not self.corner.isVisible():
-            self.corner.refresh()
+        if show_strip and not self.pet_strip.isVisible():
+            self.pet_strip.refresh()
         if show_mini and not self.mini.isVisible():
             self.mini.refresh()
-        self.corner.setVisible(show_corner)
+        self.pet_strip.setVisible(show_strip)
         self.mini.setVisible(show_mini)
-        space = self.corner.sizeHint().height() + 20 if show_corner else 0
-        for b in self.findChildren(BottomSpace):
-            b.setFixedHeight(space)
         self._position_overlays()
 
     def _position_overlays(self):
-        if not hasattr(self, "corner"):
+        if not hasattr(self, "mini"):
             return
         root = self.centralWidget()
-        self.corner.adjustSize()
-        self.corner.move(root.width() - self.corner.width() - 18, root.height() - self.corner.height() - 18)
         self.mini.adjustSize()
-        self.mini.move(root.width() - self.mini.width() - 14, root.height() - self.mini.height() - 8)
-        self.corner.raise_()
+        left = self.storage.settings.get("pet_side", "right") == "left"
+        x = 14 if left else root.width() - self.mini.width() - 14
+        self.mini.move(x, root.height() - self.mini.height() - 8)
         self.mini.raise_()
         self._toast.raise_()
 
@@ -528,6 +526,7 @@ class MainWindow(QMainWindow):
             if self.storage.settings.get("theme") != old:
                 self.apply_theme()
             self._refresh_current()
+            self.pet_strip.refresh(reload_scene=False)
             self.update_pet_overlays()
             if self.pet_mode_on and not old_pet:
                 if not self.pet.has_pet:

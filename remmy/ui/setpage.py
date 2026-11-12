@@ -17,7 +17,7 @@ from ..core.session import (DEFAULT_SESSION_SIZE, EXAM_KINDS, MODES, SCOPES, SES
 from ..core.stats import (chapter_mastery, day_series, format_date, format_duration, hardest,
                           overview)
 from .theme import icon
-from .widgets import (ActivityChart, BottomSpace, BoxChart, CheckList, FilterPanel, Segmented, button, card, clear_layout,
+from .widgets import (ActivityChart, BoxChart, CheckList, FilterPanel, Segmented, button, card, clear_layout,
                       hbox, label, scroll, set_prop)
 
 
@@ -35,7 +35,6 @@ def _page_wrap(inner: QWidget, max_w: int = 1060) -> QWidget:
     ol.setContentsMargins(0, 0, 0, 0)
     ol.addWidget(w)
     ol.addStretch(1)
-    ol.addWidget(BottomSpace())
     return scroll(outer)
 
 

@@ -52,7 +52,7 @@ per Drag & Drop ins Fenster ziehen oder Sets direkt in der App schreiben (**Neue
 - **Bibliothek** mit beliebig vielen Sets, je eigenem Fortschritt; unterbrochene Sitzungen lassen sich fortsetzen.
 - **Statistik**: Boxen, Trefferquote, Aktivität der letzten 30 Tage, Kapitel-Fortschritt, schwierigste Karten.
 - **Editor**: Sets in der App erstellen, bearbeiten, exportieren.
-- **Pet Mode** (Einstellungen, standardmäßig aus): ein Pixel-Haustier, das unten rechts lebt – siehe unten.
+- **Pet Mode** (Einstellungen, standardmäßig aus): ein Pixel-Haustier, das unten am Fensterrand lebt – siehe unten.
 - **Hell/Dunkel** (Strg+D) und komplette **Tastatursteuerung** (F1 zeigt alle Kürzel).
 
 ## Pet Mode
@@ -67,6 +67,10 @@ Im Shop (Strg+T oder Klick auf das Gehege): 7 Lebensräume (Otter und Schildkrö
 je 3 Rückzugsorte pro Tier, Spielzeug, Snacks und Deko. Das Tier lebt, schläft, spielt, schwimmt und frisst
 von selbst; im Dunkelmodus ist es Nacht. Während des Lernens sitzt es nur klein in der Ecke.
 Es muss nicht versorgt werden – Snacks machen ihm einfach Freude.
+
+In Bibliothek und Set-Ansicht läuft das Tier ohne Rahmen in einem eigenen Streifen am unteren Rand
+(überdeckt nichts), wahlweise links oder rechts. Der **ruhige Modus** (Standard) lässt es dort meist
+dösen; die große Haustier-Seite bleibt lebendig.
 
 ## Dateiformat
 
@@ -122,7 +126,7 @@ pip install -r requirements-dev.txt
 python run_remmy.py                 # starten
 python -m pytest -q tests           # Tests
 python -m PyInstaller Remmy.spec    # dist/Remmy/Remmy.exe
-iscc /DAppVersion=1.2.0 installer\remmy.iss   # dist/Remmy-Setup.exe (Inno Setup 6)
+iscc /DAppVersion=1.2.1 installer\remmy.iss   # dist/Remmy-Setup.exe (Inno Setup 6)
 ```
 
 Python 3.13, PySide6 (Qt 6). Schrift: [Inter](https://rsms.me/inter/) (SIL Open Font License).

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer, Signal, QRectF, QPropertyAnimation, QEasingCurve, QSize
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal, QRectF, QPropertyAnimation, QEasingCurve, QSize
 from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget, QListWidget,
+    QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget, QListWidget,
     QListWidgetItem, QSizePolicy, QGraphicsOpacityEffect, QScrollArea, QButtonGroup,
 )
 
@@ -552,10 +552,25 @@ class ToggleSwitch(QPushButton):
         p.end()
 
 
-class BottomSpace(QWidget):
-    """Platzhalter am Seitenende, damit das Haustier-Gehege nichts verdeckt."""
+class WheelGuard(QObject):
+    """Mausrad verstellt keine Reiter/Auswahlfelder beim Scrollen der Seite."""
 
-    def __init__(self):
-        super().__init__()
-        self.setFixedHeight(0)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+    def eventFilter(self, obj, e):
+        if e.type() != QEvent.Wheel or not isinstance(obj, QWidget):
+            return False
+        from PySide6.QtWidgets import QAbstractScrollArea, QAbstractSpinBox, QComboBox, QTabBar
+        target = obj
+        if not isinstance(target, (QTabBar, QComboBox, QAbstractSpinBox)):
+            par = target.parentWidget()
+            if isinstance(par, QAbstractSpinBox):
+                target = par
+            else:
+                return False
+        if isinstance(target, (QComboBox, QAbstractSpinBox)) and target.hasFocus():
+            return False
+        w = target.parentWidget()
+        while w is not None and not isinstance(w, QAbstractScrollArea):
+            w = w.parentWidget()
+        if w is not None:
+            QApplication.sendEvent(w.verticalScrollBar(), e)
+        return True

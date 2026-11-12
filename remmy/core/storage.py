@@ -33,6 +33,8 @@ DEFAULT_SETTINGS = {
     "exam_minutes": 0,
     "seen_welcome": False,
     "pet_mode": False,
+    "pet_side": "right",        # right | left
+    "pet_calm": True,           # ruhiger Modus im Hauptmenü
 }
 
 

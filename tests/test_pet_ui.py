@@ -78,7 +78,7 @@ def test_pet_mode_off_by_default_but_tokens_count(win):
     cs, _ = load_file(EXAMPLE)
     sid = win.import_cardset(cs, [])
     win.go_library()
-    assert not win.token_chip.isVisible() and not win.corner.isVisible()
+    assert not win.token_chip.isVisible() and not win.pet_strip.isVisible()
     s = study_all(win, sid)
     assert win.pet.tokens == 12 + SESSION_BONUS + 2          # 12 Karten, Durchlauf, Serie Tag 1
     assert not win.mini.isVisible()
@@ -95,16 +95,15 @@ def test_enable_choose_and_earn(win):
     assert win.stack.currentWidget() is win.petpage and win.petpage.scene is not None
     assert win.token_chip.isVisible()
     win.go_library()
-    assert win.corner.isVisible() and win.corner.scene.animal == "otter"
-    # Gehege überdeckt nichts: Platz am Seitenende
-    assert win.corner.geometry().bottom() <= win.centralWidget().height()
+    strip = win.pet_strip
+    assert strip.isVisible() and strip.scene.animal == "otter" and strip.scene.calm
+    # eigener Streifen unter dem Inhalt: nichts überlappt
+    assert win.stack.geometry().bottom() < strip.geometry().top()
     win.open_set(sid, "cards")
-    assert not win.corner.isVisible()                         # Kartenliste bleibt frei
-    win.setpage.tabbar.setCurrentIndex(0)
-    assert win.corner.isVisible()
+    assert strip.isVisible()
     # Lernen: Mini-Tier, Tokens pro Karte, Rückgängig bucht zurück
     win.quick_study(sid)
-    assert win.mini.isVisible() and not win.corner.isVisible()
+    assert win.mini.isVisible() and not win.pet_strip.isVisible()
     s = win.study
     s.reveal() if s.kind == "flash" else None
     if s.kind == "flash":
@@ -161,7 +160,7 @@ def test_shop_buy_place_feed(win):
     page._edit_name()
     page.name_edit.setText("Rex")
     page._save_name()
-    assert p.name == "Rex" and win.corner.name.text() == "Rex"
+    assert p.name == "Rex" and "Rex" in win.pet_strip.scene.toolTip()
     # Tier wechseln behält Gekauftes
     page._start_choose()
     page._select("cat")
@@ -178,7 +177,7 @@ def test_theme_and_disable(win):
     win.toggle_theme()
     assert win.petpage.scene.night
     win.go_library()
-    assert win.corner.scene.night
+    assert win.pet_strip.scene.night
     win.activateWindow()
     QTest.qWaitForWindowActive(win, 2000)
     QTest.keyClick(win, Qt.Key_T, Qt.ControlModifier)
@@ -187,5 +186,46 @@ def test_theme_and_disable(win):
     d.pet_mode.setChecked(False)
     d.save()
     win.update_pet_overlays()
-    assert not win.corner.isVisible() and not win.token_chip.isVisible()
+    assert not win.pet_strip.isVisible() and not win.token_chip.isVisible()
     win.toggle_theme()
+
+
+def test_side_calm_and_wheel(win):
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtGui import QWheelEvent
+    enable_pet(win, "cat")
+    win.go_library()
+    strip = win.pet_strip
+    assert strip.scene.geometry().left() > win.width() / 2              # rechts
+    d = dialogs.SettingsDialog(win, win.storage)
+    assert d.pet_opts.isVisible() or not d.isVisible()
+    d.pet_side.setValue("left")
+    d.pet_calm.setChecked(False)
+    d.save()
+    win.pet_strip.refresh(reload_scene=False)
+    win.update_pet_overlays()
+    QApplication.processEvents()
+    assert strip.scene.geometry().right() < win.width() / 2              # links
+    assert not strip.scene.calm
+    # ruhiger Modus: fast nur dösen/schauen
+    strip.scene.calm = True
+    strip.scene.reload()
+    moved = 0.0
+    last = strip.scene.x
+    for _ in range(1200):                                                 # 60 s
+        strip.scene.step(0.05)
+        moved += abs(strip.scene.x - last)
+        last = strip.scene.x
+    assert moved < 80
+    # Mausrad über den Shop-Reitern wechselt keinen Reiter
+    win.go_pet()
+    page = win.petpage
+    page.tabs.setCurrentIndex(1)
+    ev = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(0, 0), QPoint(0, -120), Qt.NoButton,
+                     Qt.NoModifier, Qt.NoScrollPhase, False)
+    QApplication.sendEvent(page.tabs, ev)
+    assert page.tabs.currentIndex() == 1
+    # schmales Fenster: Shop passt in die Breite
+    win.resize(920, 700)
+    QApplication.processEvents()
+    assert page.content.width() <= page.area.viewport().width()

@@ -34,7 +34,7 @@ win.show()
 def pump(sec=0.0):
     for _ in range(4):
         app.processEvents()
-    for sc in [w for w in (win.corner.scene, win.mini.scene, win.petpage.scene) if w]:
+    for sc in [w for w in (win.pet_strip.scene, win.mini.scene, win.petpage.scene) if w]:
         t = 0.0
         while t < sec:
             sc.step(0.05); t += 0.05
@@ -51,8 +51,9 @@ def shot(name, sec=0.0):
 cs, w = load_file(os.path.join(ASSETS, "beispiel.json"))
 sid = win.import_cardset(cs, w)
 d = dialogs.SettingsDialog(win, st)
-d.pet_mode.setChecked(True)
-d.show(); pump(); d.grab().save(os.path.join(OUT, f"{MODE}-pet-00-settings.png")); d.save()
+d.show(); d.pet_mode.setChecked(True)
+for _ in range(30): pump()
+d.grab().save(os.path.join(OUT, f"{MODE}-pet-00-settings.png")); d.save()
 win.update_pet_overlays()
 win.go_pet()
 shot("01-chooser")
@@ -76,8 +77,14 @@ scrolled("03c-shop-toys", 2)
 scrolled("04-shop-snacks", 3)
 scrolled("04b-shop-deco", 4)
 win.petpage.feed("fish"); shot("05-feeding", 1.2)
-win.go_library(); shot("06-library-corner", 1.5)
-win.open_set(sid); shot("07-set-corner", 1.0)
+win.go_library(); shot("06-library-strip", 1.5)
+win.open_set(sid); shot("07-set-strip", 1.0)
+win.open_set(sid, "cards"); shot("07b-set-cards-strip", 1.0)
+st.settings["pet_side"] = "left"; win.pet_strip.refresh(False); win.update_pet_overlays()
+win.go_library(); shot("07c-library-left", 1.0)
+st.settings["pet_side"] = "right"; win.pet_strip.refresh(False); win.update_pet_overlays()
+win.resize(940, 700); win.go_pet(); win.petpage.tabs.setCurrentIndex(1); pump(); shot("07d-pet-narrow", .5)
+win.resize(1280, 860)
 win.quick_study(sid)
 s = win.study
 s.reveal(); s.rate(3)

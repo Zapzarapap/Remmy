@@ -18,13 +18,14 @@ from ..pet import frames as F
 from ..pet.catalog import BY_ID
 from ..pet.habitats import (BUTTERFLIES, CLOUDS, DAY, FIREFLIES, FRAMES, H, NIGHT, W,
                             cloud_sprite, habitat_sprite)
-from ..pet.layout import ANIMAL_H, ANIMAL_W, FLOOR_Y, REST, layout
+from ..pet.layout import ANIMAL_H, ANIMAL_W, FLOOR_Y, REST, Layout, layout
 from ..pet.sprites import ANIMALS
 from ..pet.state import PetState, deco_kind, is_swimmer
 from .theme import theme
 
 B = FLOOR_Y + 1          # Grundlinie (erste Zeile unter den Füßen)
 SINK = 8                 # so tief taucht ein schwimmendes Tier ein
+STRIP_W = 130            # Breite des Streifens im Hauptmenü (Szenen-Pixel)
 
 SPEED_LAND = {"dog": 16, "cat": 15, "bird": 14, "turtle": 5, "otter": 13}
 SPEED_WATER = {"turtle": 9, "otter": 17}
@@ -79,7 +80,8 @@ class PetScene(QWidget):
     def __init__(self, pet: PetState, mode: str = "page", scale: int = 4, parent=None):
         super().__init__(parent)
         self.pet = pet
-        self.mode = mode            # page | corner | mini
+        self.mode = mode            # page | strip | mini
+        self.calm = False           # ruhiger Modus (nur Streifen im Hauptmenü)
         self.scale = scale
         self.radius = 0
         self.rng = random.Random()
@@ -95,7 +97,7 @@ class PetScene(QWidget):
         self.queue: list[dict] = []
         self.blinking = False
         self.setMouseTracking(True)
-        self.setCursor(Qt.PointingHandCursor if mode == "corner" else Qt.ArrowCursor)
+        self.setCursor(Qt.ArrowCursor)
         self.timer = QTimer(self)
         self.timer.setInterval(50)
         self.timer.timeout.connect(self._tick)
@@ -104,8 +106,17 @@ class PetScene(QWidget):
         self.reload()
 
     # ------------------------------------------------------------- Aufbau
+    @property
+    def bare(self) -> bool:
+        """Nur das Tier, ohne Lebensraum (Streifen im Hauptmenü, Mini beim Lernen)."""
+        return self.mode in ("mini", "strip")
+
     def scene_size(self) -> tuple[int, int]:
-        return (34, 30) if self.mode == "mini" else (W, H)
+        if self.mode == "mini":
+            return (34, 30)
+        if self.mode == "strip":
+            return (STRIP_W, 30)
+        return (W, H)
 
     def set_scale(self, s: int):
         self.scale = max(1, int(s))
@@ -126,6 +137,9 @@ class PetScene(QWidget):
         if not self.animal or self.setup is None:
             self.update()
             return
+        if self.bare:
+            self._reload_bare()
+            return
         hab = self.setup.habitat
         self.L = layout(hab)
         self.swimmer = is_swimmer(self.animal) and self.L.water is not None
@@ -140,11 +154,24 @@ class PetScene(QWidget):
         self._place_items()
         self._animal_frames()
         # Startposition: vor dem Zuhause bzw. mittig
-        if self.mode == "mini":
-            self.x = 5.0
-        else:
-            lo, hi = self.L.land
-            self.x = float(min(hi, max(lo, (self.home.x + self.home.img.width() + 2) if self.home else 40)))
+        lo, hi = self.L.land
+        self.x = float(min(hi, max(lo, (self.home.x + self.home.img.width() + 2) if self.home else 40)))
+        self._reset_motion()
+
+    def _reload_bare(self):
+        w, _ = self.scene_size()
+        self.L = Layout(land=(2, w - ANIMAL_W - 2), water=None, shore=0, home_x=0, toy_land_x=0,
+                        toy_water_x=0, ground_deco=[], water_deco=[], hang_x=0)
+        self.swimmer = False
+        self.home = self.toy = None
+        self.branch = None
+        self.clouds = []
+        self.palette = NIGHT if self.night else DAY
+        self._animal_frames()
+        self.x = 5.0 if self.mode == "mini" else float(self.rng.uniform(*self.L.land))
+        self._reset_motion()
+
+    def _reset_motion(self):
         self.yoff = 0.0
         self.elev = 0.0
         self.facing = 1
@@ -351,6 +378,8 @@ class PetScene(QWidget):
         if self.mode == "mini":
             self._start({"name": "idle", "dur": self.rng.uniform(2, 5)})
             return
+        if self.mode == "strip":
+            return self._next_strip()
         r = self.rng.random()
         sleep_w = .35 if self.night else .1
         play_w = .2 if self.toy else 0
@@ -362,6 +391,26 @@ class PetScene(QWidget):
             self._start({"name": "idle", "dur": self.rng.uniform(2.5, 6)})
         else:
             self._wander()
+
+    def _next_strip(self):
+        """Hauptmenü: ohne Gehege; im ruhigen Modus döst das Tier meist nur."""
+        r = self.rng.random()
+        lo, hi = self.L.land
+        if self.calm:
+            if r < .25:
+                self._start({"name": "sleep", "dur": self.rng.uniform(16, 32), "behind": False})
+            elif r < .88:
+                self._start({"name": "idle", "dur": self.rng.uniform(7, 15)})
+            else:
+                tx = self.x + self.rng.choice((-1, 1)) * self.rng.uniform(8, 20)
+                self._start({"name": "walk", "tx": min(max(tx, lo), hi)})
+        else:
+            if r < .15:
+                self._start({"name": "sleep", "dur": self.rng.uniform(8, 14), "behind": False})
+            elif r < .55:
+                self._start({"name": "idle", "dur": self.rng.uniform(2.5, 6)})
+            else:
+                self._wander()
 
     def _wander(self):
         if self.swimmer and self.rng.random() < .55:
@@ -454,6 +503,8 @@ class PetScene(QWidget):
             return True
         self.facing = 1 if d > 0 else -1
         speed = SPEED_WATER.get(self.animal, 10) if self.medium == "water" else SPEED_LAND[self.animal]
+        if self.mode == "strip" and self.calm:
+            speed *= .55
         self.x += max(-abs(d), min(abs(d), speed * dt)) * (1 if d > 0 else -1)
         # Medium wechseln an der Uferlinie
         if self.swimmer:
@@ -501,7 +552,8 @@ class PetScene(QWidget):
         if a["t"] >= a["dur"]:
             self.behind = False
             return True
-        if int((a["t"] - dt) / 1.3) != int(a["t"] / 1.3):
+        every = 3.0 if (self.mode == "strip" and self.calm) else 1.3
+        if int((a["t"] - dt) / every) != int(a["t"] / every):
             ax, ay = self._animal_rect()[:2]
             self.particles.append(Particle(F_IMG("zzz"), ax + (16 if self.facing > 0 else 4), ay + 4,
                                            vx=3 * self.facing, vy=-5, life=2.0))
@@ -685,7 +737,7 @@ class PetScene(QWidget):
 
     # ---------------------------------------------------------------- Zeichnen
     def _animal_rect(self):
-        if self.mode == "mini":
+        if self.bare:
             top = 30 - ANIMAL_H + self.yoff
             return self.x, top, ANIMAL_W, ANIMAL_H
         swim = self.medium == "water" and self.elev > -1
@@ -724,12 +776,12 @@ class PetScene(QWidget):
             p.setClipPath(path)
         p.scale(self.scale, self.scale)
         if not self.animal:
-            p.end()
             return
-        if self.mode == "mini":
+        if self.bare:
+            if self.mode == "strip":
+                self._draw_shadow(p)
             self._draw_animal(p)
             self._draw_particles(p)
-            p.end()
             return
         frame = int(self.t / .45) % FRAMES
         p.drawImage(0, 0, self.bg[frame])
@@ -757,6 +809,15 @@ class PetScene(QWidget):
             self._draw_glow(p)
         self._draw_particles(p)
         p.end()
+
+    def _draw_shadow(self, p: QPainter):
+        x, top, w, h = self._animal_rect()
+        lift = max(0.0, -self.yoff)
+        p.save()
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, (70 if self.night else 28) - int(lift * 4)))
+        p.drawEllipse(QRectF(x + 4 + lift / 2, 28.2, w - 8 - lift, 2.2))
+        p.restore()
 
     def _draw_branch(self, p: QPainter):
         x0, x1 = self.branch
@@ -827,7 +888,7 @@ class PetScene(QWidget):
     def _draw_animal(self, p: QPainter):
         x, top, w, h = self._animal_rect()
         img = self._animal_image()
-        swim = self.mode != "mini" and self.medium == "water" and self.elev > -1
+        swim = not self.bare and self.medium == "water" and self.elev > -1
         if swim:
             p.save()
             surface = B - 2
@@ -875,14 +936,30 @@ class PetScene(QWidget):
         p.setOpacity(1.0)
 
     # ------------------------------------------------------------------ Maus
+    def _on_animal(self, pos) -> bool:
+        if not self.animal:
+            return False
+        x, top, w, h = self._animal_rect()
+        sx, sy = pos.x() / self.scale, pos.y() / self.scale
+        return x + 2 <= sx <= x + w - 2 and top + 4 <= sy <= top + h
+
+    def mouseMoveEvent(self, e):
+        if self.mode in ("page", "strip"):
+            self.setCursor(Qt.PointingHandCursor if self._on_animal(e.position()) else Qt.ArrowCursor)
+        super().mouseMoveEvent(e)
+
     def mousePressEvent(self, e):
         if e.button() != Qt.LeftButton or not self.animal:
             return super().mousePressEvent(e)
-        x, top, w, h = self._animal_rect()
-        sx, sy = e.position().x() / self.scale, e.position().y() / self.scale
-        if self.mode != "mini" and x + 2 <= sx <= x + w - 2 and top + 4 <= sy <= top + h:
+        on = self._on_animal(e.position())
+        if self.mode == "page" and on:
             self.pet_animal()
             self.petted.emit()
+        elif self.mode == "strip":
+            if on:
+                self.clicked.emit()
+            else:
+                e.ignore()
         else:
             self.clicked.emit()
 

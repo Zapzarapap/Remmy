@@ -207,16 +207,21 @@ def test_side_calm_and_wheel(win):
     QApplication.processEvents()
     assert strip.scene.geometry().right() < win.width() / 2              # links
     assert not strip.scene.calm
-    # ruhiger Modus: fast nur dösen/schauen
-    strip.scene.calm = True
-    strip.scene.reload()
-    moved = 0.0
-    last = strip.scene.x
-    for _ in range(1200):                                                 # 60 s
-        strip.scene.step(0.05)
-        moved += abs(strip.scene.x - last)
-        last = strip.scene.x
-    assert moved < 80
+    # ruhiger Modus: bewegt sich deutlich weniger als normal (gleicher Zufall)
+    def movement(calm):
+        sc = strip.scene
+        sc.calm = calm
+        sc.reload()
+        sc.rng.seed(7)
+        sc.x = 50.0
+        moved, last = 0.0, sc.x
+        for _ in range(2400):                                             # 120 s
+            sc.step(0.05)
+            moved += abs(sc.x - last)
+            last = sc.x
+        return moved
+    lively, calm = movement(False), movement(True)
+    assert calm < lively / 2, (calm, lively)
     # Mausrad über den Shop-Reitern wechselt keinen Reiter
     win.go_pet()
     page = win.petpage

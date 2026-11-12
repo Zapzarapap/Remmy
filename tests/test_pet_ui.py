@@ -234,4 +234,14 @@ def test_side_calm_and_wheel(win):
     win.resize(920, 700)
     for _ in range(6):
         QApplication.processEvents()
-    assert page.content.width() <= page.area.viewport().width()
+    from PySide6.QtWidgets import QWidget
+    body = page.area.widget()
+    info = sorted(((c.minimumSizeHint().width(), c.minimumWidth(), c.width(), type(c).__name__,
+                    (c.text()[:30] if hasattr(c, "text") else c.objectName()))
+                   for c in page.content.findChildren(QWidget)), reverse=True)[:10]
+    diag = (f"page={page.width()} viewport={page.area.viewport().width()} body={body.width()} "
+            f"bodymin={body.minimumSizeHint().width()} content={page.content.width()} "
+            f"contentmin={page.content.minimumSizeHint().width()} scene={page.scene.width()} "
+            f"scale={page.scene.scale} avail={page._avail_width()} top={info}")
+    assert body.width() <= page.area.viewport().width(), diag
+    assert page.content.width() <= page.area.viewport().width(), diag

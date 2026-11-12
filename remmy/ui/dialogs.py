@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QGridLayout, QHBox
 from .. import __version__
 from ..core.cardformat import FormatError, parse_text
 from ..core.prompt import DIFFICULTIES, LANGUAGES, build_prompt
-from .widgets import button, card, divider, hbox, label, set_prop
+from .widgets import ToggleSwitch, button, card, divider, hbox, label, set_prop
 
 
 class BaseDialog(QDialog):
@@ -204,6 +204,20 @@ class SettingsDialog(BaseDialog):
         self.lay.addSpacing(6)
         self.lay.addWidget(divider())
         self.lay.addSpacing(4)
+        pet_row = QHBoxLayout()
+        pet_txt = QVBoxLayout()
+        pet_txt.setSpacing(2)
+        pet_txt.addWidget(label("Pet Mode", "h3"))
+        pet_txt.addWidget(label("Ein kleines Pixel-Haustier lebt unten rechts. Mit Tokens aus deinen Lerndurchläufen "
+                                "kaufst du Snacks, Spielzeug, Rückzugsorte und Lebensräume. Tokens sammelst du "
+                                "auch, während der Modus aus ist.", "small", wrap=True))
+        pet_row.addLayout(pet_txt, 1)
+        self.pet_mode = ToggleSwitch(bool(s.get("pet_mode", False)))
+        pet_row.addWidget(self.pet_mode, 0, Qt.AlignTop)
+        self.lay.addLayout(pet_row)
+        self.lay.addSpacing(6)
+        self.lay.addWidget(divider())
+        self.lay.addSpacing(4)
         self.lay.addWidget(label("Daten", "h3"))
         self.lay.addWidget(label("Sets, Fortschritt und Einstellungen liegen lokal hier:", "muted"))
         path = label(storage.root, "small", selectable=True)
@@ -225,6 +239,7 @@ class SettingsDialog(BaseDialog):
         s = self.storage.settings
         s["theme"] = self.theme.currentData()
         s["requeue_wrong"] = self.requeue.isChecked()
+        s["pet_mode"] = self.pet_mode.isChecked()
         self.storage.save_settings()
         self.accept()
 
@@ -235,6 +250,7 @@ SHORTCUTS = [
     ("Überall", [("Strg+O", "Lerndatei importieren"), ("Strg+Umschalt+V", "KI-Antwort einfügen"),
                  ("Strg+P", "KI-Prompt erstellen"), ("Strg+N", "Neues Set (im Editor: neue Karte)"),
                  ("Strg+D", "Hell/Dunkel umschalten"), ("Strg+,", "Einstellungen"),
+                 ("Strg+T", "Haustier (Pet Mode)"),
                  ("F1", "Diese Übersicht"), ("Esc", "Zurück")]),
     ("Set-Seite", [("Enter", "Sitzung bzw. Prüfung starten"), ("Strg+1 … 4", "Lernen · Prüfung · Statistik · Karten")]),
     ("Lernen", [("Leertaste / Enter", "Antwort zeigen · prüfen · weiter"),

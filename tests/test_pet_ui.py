@@ -1,0 +1,191 @@
+"""Pet Mode in der echten Oberfläche (offscreen)."""
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from remmy.core.cardformat import load_file
+from remmy.core.storage import Storage
+from remmy.pet.state import SESSION_BONUS, WELCOME_GIFT
+from remmy.ui import dialogs
+from remmy.ui.mainwindow import ASSETS, MainWindow
+from remmy.ui.pet_page import ItemCard
+from remmy.ui.theme import apply_theme
+
+EXAMPLE = os.path.join(ASSETS, "beispiel.json")
+
+
+@pytest.fixture(scope="session")
+def app():
+    a = QApplication.instance() or QApplication([])
+    a.setStyle("Fusion")
+    return a
+
+
+@pytest.fixture
+def win(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: 0)
+    st = Storage(str(tmp_path / "data"))
+    st.settings["theme"] = "light"
+    apply_theme(app, "light")
+    w = MainWindow(st)
+    w.confirm = lambda *a, **k: True
+    w.resize(1200, 820)
+    w.show()
+    QApplication.processEvents()
+    yield w
+    w.exam.exam = None
+    w.close()
+    w.deleteLater()
+    app.processEvents()
+
+
+def study_all(win, sid, rating=3):
+    win.quick_study(sid)
+    s = win.study
+    while not s.session.done:
+        if s.kind == "flash":
+            s.reveal(); s.rate(rating)
+        else:
+            for i in s.correct:
+                s.toggle(i)
+            if s.state == "question":
+                s.check()
+            s.next_card()
+    return s
+
+
+def enable_pet(win, animal="otter", name="Flitzi"):
+    d = dialogs.SettingsDialog(win, win.storage)
+    d.pet_mode.setChecked(True)
+    d.save()
+    win.update_pet_overlays()
+    win.go_pet()
+    page = win.petpage
+    assert page.choices and page.pick == "dog"
+    page._select(animal)
+    page.name_edit.setText(name)
+    page._confirm()
+    QApplication.processEvents()
+
+
+def test_pet_mode_off_by_default_but_tokens_count(win):
+    assert not win.storage.settings["pet_mode"]
+    cs, _ = load_file(EXAMPLE)
+    sid = win.import_cardset(cs, [])
+    win.go_library()
+    assert not win.token_chip.isVisible() and not win.corner.isVisible()
+    s = study_all(win, sid)
+    assert win.pet.tokens == 12 + SESSION_BONUS + 2          # 12 Karten, Durchlauf, Serie Tag 1
+    assert not win.mini.isVisible()
+    win.go_pet()                                              # ohne Pet Mode keine Seite
+    assert win.stack.currentWidget() is not win.petpage
+
+
+def test_enable_choose_and_earn(win):
+    cs, _ = load_file(EXAMPLE)
+    sid = win.import_cardset(cs, [])
+    enable_pet(win)
+    p = win.pet
+    assert p.animal == "otter" and p.name == "Flitzi" and p.tokens == WELCOME_GIFT
+    assert win.stack.currentWidget() is win.petpage and win.petpage.scene is not None
+    assert win.token_chip.isVisible()
+    win.go_library()
+    assert win.corner.isVisible() and win.corner.scene.animal == "otter"
+    # Gehege überdeckt nichts: Platz am Seitenende
+    assert win.corner.geometry().bottom() <= win.centralWidget().height()
+    win.open_set(sid, "cards")
+    assert not win.corner.isVisible()                         # Kartenliste bleibt frei
+    win.setpage.tabbar.setCurrentIndex(0)
+    assert win.corner.isVisible()
+    # Lernen: Mini-Tier, Tokens pro Karte, Rückgängig bucht zurück
+    win.quick_study(sid)
+    assert win.mini.isVisible() and not win.corner.isVisible()
+    s = win.study
+    s.reveal() if s.kind == "flash" else None
+    if s.kind == "flash":
+        s.rate(3)
+    else:
+        s.toggle(next(iter(s.correct)))
+        if s.state == "question":
+            s.check()
+    assert p.tokens == WELCOME_GIFT + 1
+    assert any(q.text == "+1" for q in win.mini.scene.particles)
+    s.undo()
+    assert p.tokens == WELCOME_GIFT
+    s.leave()
+    s = study_all(win, sid)
+    summary_text = " ".join(l.text() for l in s.summary.findChildren(type(win.token_label.text_label)))
+    assert "Tokens" in summary_text
+    assert p.tokens == WELCOME_GIFT + 12 + SESSION_BONUS + 2
+    # Prüfung
+    win.start_exam(sid, 4, "mc", None, None, 0)
+    e = win.exam
+    for _ in range(4):
+        e.toggle(next(iter(e.q.correct)))
+        e.submit()
+    assert e.tokens == 4 // 2 and p.tokens == WELCOME_GIFT + 12 + SESSION_BONUS + 2 + 2
+
+
+def test_shop_buy_place_feed(win):
+    enable_pet(win, "dog", "")
+    p = win.pet
+    assert p.name == "Bello"
+    page = win.petpage
+    page.tabs.setCurrentIndex(1)                              # Rückzugsorte
+    cards = [c for c in page.findChildren(ItemCard) if c.isVisible()]
+    assert {c.item.id for c in cards} == {"kennel", "dog_basket", "dog_tipi"}
+    page.buy("dog_basket")
+    assert p.setup.home == "dog_basket" and p.tokens == WELCOME_GIFT - 120
+    assert page.scene.home is not None and page.scene.home.id == "dog_basket"
+    page.buy("kennel")                                        # zu teuer
+    assert "kennel" not in p.owned
+    page.tabs.setCurrentIndex(3)                              # Snacks
+    page.buy("bone")
+    assert p.snacks == {"bone": 1}
+    scene = page.scene
+    page.feed("bone")
+    assert p.snacks == {} and page.scene is scene and scene.snack is not None
+    for _ in range(200):
+        scene.step(0.05)
+    assert scene.snack is None
+    page.remove("dog_basket")
+    assert p.setup.home == "" and page.scene.home is None
+    page.place("dog_basket")
+    assert p.setup.home == "dog_basket"
+    # Name ändern
+    page._edit_name()
+    page.name_edit.setText("Rex")
+    page._save_name()
+    assert p.name == "Rex" and win.corner.name.text() == "Rex"
+    # Tier wechseln behält Gekauftes
+    page._start_choose()
+    page._select("cat")
+    page._confirm()
+    assert p.animal == "cat" and p.tokens == WELCOME_GIFT - 120 - 10 and "dog_basket" in p.owned
+    page._start_choose()
+    page._select("dog")
+    page._confirm()
+    assert p.setup.home == "dog_basket" and p.name == "Rex"
+
+
+def test_theme_and_disable(win):
+    enable_pet(win, "turtle")
+    win.toggle_theme()
+    assert win.petpage.scene.night
+    win.go_library()
+    assert win.corner.scene.night
+    win.activateWindow()
+    QTest.qWaitForWindowActive(win, 2000)
+    QTest.keyClick(win, Qt.Key_T, Qt.ControlModifier)
+    assert win.stack.currentWidget() is win.petpage
+    d = dialogs.SettingsDialog(win, win.storage)
+    d.pet_mode.setChecked(False)
+    d.save()
+    win.update_pet_overlays()
+    assert not win.corner.isVisible() and not win.token_chip.isVisible()
+    win.toggle_theme()

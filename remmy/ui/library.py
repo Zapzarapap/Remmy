@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QV
 from ..core.stats import overview, format_date
 from ..core.storage import streak
 from .theme import icon, make_pixmap, theme
-from .widgets import (ClickableFrame, MiniBar, button, card, clear_layout, hbox, label, scroll,
+from .widgets import (BottomSpace, ClickableFrame, MiniBar, button, card, clear_layout, hbox, label, scroll,
                       set_prop)
 
 
@@ -114,6 +114,7 @@ class LibraryPage(QWidget):
         center.setContentsMargins(36, 28, 36, 36)
         self.body.addLayout(center)
         self.body.addStretch(1)
+        self.body.addWidget(BottomSpace())
         outer.addWidget(scroll(body))
 
         self.lay = QVBoxLayout(self.content)

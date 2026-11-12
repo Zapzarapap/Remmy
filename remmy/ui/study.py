@@ -366,7 +366,7 @@ class StudyPage(QWidget):
     def rate(self, r: int):
         if self.kind != "flash" or self.state != "answer":
             return
-        self.session.rate(r, self.prog)
+        self._rate_session(r)
         self._persist()
         self.show_card()
 
@@ -422,7 +422,7 @@ class StudyPage(QWidget):
         self.fb_text.setVisible(bool(lines))
         self.feedback.show()
         self._show_explanation()
-        self.session.rate(r, self.prog)
+        self._rate_session(r)
         self._persist()
         self._update_header()
         self.counter.setText(f"{self.session.pos} / {len(self.session.items)}")
@@ -454,6 +454,14 @@ class StudyPage(QWidget):
         elif self.state == "question":
             self.toggle(n - 1)
 
+    def _rate_session(self, r: int):
+        before = len(self.session.first)
+        self.session.rate(r, self.prog)
+        if self.session.graded:
+            delta = len(self.session.first) - before
+            if delta:
+                self.win.earn_for_cards(delta)
+
     def skip(self):
         if (self.session is None or self.session.done or self.stack.currentIndex() != 0
                 or self.state == "checked"):
@@ -464,7 +472,10 @@ class StudyPage(QWidget):
         self.win.toast("Kommt in der nächsten Sitzung wieder")
 
     def undo(self):
+        before = len(self.session.first) if self.session else 0
         if self.session and self.session.can_undo and self.session.undo(self.prog):
+            if self.session.graded and len(self.session.first) < before:
+                self.win.earn_for_cards(len(self.session.first) - before)
             self._persist()
             self.stack.setCurrentIndex(0)
             self.show_card()
@@ -524,6 +535,25 @@ class StudyPage(QWidget):
             if bits:
                 text = " · ".join(bits)
                 L.addWidget(label(text[:1].upper() + text[1:] + ".", "muted", wrap=True))
+        if s.graded and not getattr(s, "_rewarded", False):
+            s._rewarded = True
+            r = self.win.reward_session(len(s.first))
+            s._tokens = len(s.first) + r["session"] + r["streak"]
+            s._bonus = r
+        if self.win.pet_mode_on and getattr(s, "_tokens", 0):
+            from .pet_page import coin_label
+            bits = [f"{len(s.first)} für Karten"]
+            if s._bonus["session"]:
+                bits.append(f"+{s._bonus['session']} Durchlauf")
+            if s._bonus["streak"]:
+                bits.append(f"+{s._bonus['streak']} Lernserie")
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            row.addWidget(coin_label(f"+{s._tokens} Tokens", "accent", 2))
+            row.addWidget(label("(" + " · ".join(bits) + ")", "small"))
+            row.addStretch(1)
+            L.addSpacing(4)
+            L.addLayout(row)
         L.addSpacing(10)
         btns = QHBoxLayout()
         btns.setSpacing(8)

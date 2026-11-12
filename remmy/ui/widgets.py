@@ -506,3 +506,56 @@ class FilterPanel(QWidget):
     def _changed(self):
         self._summary()
         self.changed.emit()
+
+
+class ToggleSwitch(QPushButton):
+    """Schiebeschalter (an/aus)."""
+
+    def __init__(self, checked: bool = False):
+        super().__init__()
+        self.setCheckable(True)
+        self.setChecked(checked)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(44, 24)
+        self.setProperty("kind", "switch")
+        self._pos = 1.0 if checked else 0.0
+        self.toggled.connect(lambda _: self._animate())
+        self._timer = QTimer(self)
+        self._timer.setInterval(16)
+        self._timer.timeout.connect(self._step)
+
+    def _animate(self):
+        self._timer.start()
+
+    def _step(self):
+        target = 1.0 if self.isChecked() else 0.0
+        self._pos += (target - self._pos) * .35
+        if abs(target - self._pos) < .02:
+            self._pos = target
+            self._timer.stop()
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        c = theme.c
+        off, on = QColor(c["border_strong"]), QColor(c["accent"])
+        t = self._pos
+        track = QColor(int(off.red() + (on.red() - off.red()) * t), int(off.green() + (on.green() - off.green()) * t),
+                       int(off.blue() + (on.blue() - off.blue()) * t))
+        p.setPen(Qt.NoPen)
+        p.setBrush(track)
+        p.drawRoundedRect(QRectF(0, 0, self.width(), self.height()), 12, 12)
+        p.setBrush(QColor("#ffffff"))
+        x = 3 + t * (self.width() - 24)
+        p.drawEllipse(QRectF(x, 3, 18, 18))
+        p.end()
+
+
+class BottomSpace(QWidget):
+    """Platzhalter am Seitenende, damit das Haustier-Gehege nichts verdeckt."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(0)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)

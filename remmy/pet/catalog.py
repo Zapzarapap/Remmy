@@ -35,11 +35,11 @@ class Item:
 H = "habitat"
 ITEMS: list[Item] = [
     # --------------------------------------------------------- Lebensräume
-    Item("meadow", "Sonnige Wiese", H, 0, LAND, note="Start für Hund und Katze"),
+    Item("meadow", "Sonnige Wiese", H, 200, LAND, note="Start für Hund und Katze"),
     Item("forest", "Wald", H, 300, LAND, note="Start für den Vogel"),
     Item("garden", "Garten", H, 250, LAND),
     Item("room", "Gemütliches Zimmer", H, 350, LAND),
-    Item("pond", "Teich", H, 0, ALL, note="Start für Otter und Schildkröte"),
+    Item("pond", "Teich", H, 300, ALL, note="Start für Otter und Schildkröte"),
     Item("creek", "Bach mit Wasserfall", H, 350, ALL),
     Item("beach", "Strand", H, 450, ALL),
 

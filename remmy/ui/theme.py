@@ -235,6 +235,7 @@ QLabel#Brand {{ font-size: 17px; font-weight: 600; }}
 
 QFrame#Card {{ background: {c['surface']}; border: 1px solid {c['border']}; border-radius: 14px; }}
 QFrame#Card[hover="true"]:hover {{ border-color: {c['border_strong']}; }}
+QFrame#Card[selected="true"] {{ border: 2px solid {c['accent']}; background: {c['accent_soft']}; }}
 QFrame#Soft {{ background: {c['surface2']}; border: none; border-radius: 12px; }}
 QFrame#Explain {{ background: {c['accent_soft']}; border: none; border-radius: 12px; }}
 QFrame#Banner {{ background: {c['accent_soft']}; border: none; border-radius: 14px; }}

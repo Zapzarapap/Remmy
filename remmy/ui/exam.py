@@ -316,6 +316,7 @@ class ExamPage(QWidget):
         st = self.win.storage
         prog = st.load_progress(self.set_id)
         prog.exams.append(ex.record())
+        self.tokens = self.win.reward_exam(sum(1 for q in ex.questions if q.answered), ex.percent >= 50)
         prog.exams = prog.exams[-100:]
         st.save_progress(self.set_id, prog)
         self.top.hide()
@@ -352,6 +353,10 @@ class ExamPage(QWidget):
             unanswered = sum(1 for q in ex.questions if not q.answered)
             info += f" · Zeit abgelaufen – {unanswered} Fragen unbeantwortet"
         hl.addWidget(label(info, "small"))
+        if self.win.pet_mode_on and getattr(self, "tokens", 0):
+            from .pet_page import coin_label
+            hl.addSpacing(6)
+            hl.addWidget(coin_label(f"+{self.tokens} Tokens für {self.win.pet.name}", "accent", 2))
         L.addWidget(head)
 
         btns = QHBoxLayout()

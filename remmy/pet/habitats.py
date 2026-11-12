@@ -34,15 +34,20 @@ def _mix(a: str, b: str, t: float) -> str:
 NIGHT = {k: NIGHT_SPECIAL.get(k, _mix(v, "#151b36", 0.58)) for k, v in DAY.items()}
 
 
+FRAME = 0   # wird von render() gesetzt (0..FRAMES-1)
+FRAMES = 4
+
+
 def _sky(c: Canvas, bottom: int, stars: bool = True, seed: int = 1):
     for y in range(bottom + 1):
         band = "1" if y < bottom * .4 else ("2" if y < bottom * .75 else "3")
         c.rect(0, y, W - 1, y, band)
     if stars:
         rnd = random.Random(seed)
-        for _ in range(16):
+        for i in range(18):
             x, y = rnd.randrange(W), rnd.randrange(int(bottom * .6))
-            c.put(x, y, "z")
+            if (i + FRAME) % 5:          # funkeln: jeder fünfte Stern ist kurz aus
+                c.put(x, y, "z")
 
 
 def _cloud(c: Canvas, x: int, y: int, s: float = 1.0):
@@ -83,6 +88,7 @@ def _water(c: Canvas, shore, top: int, seed: int = 4):
     for _ in range(40):
         y = rnd.randint(top + 1, H - 1)
         x = rnd.randint(int(shore(y)) + 2, W - 4)
+        x += (FRAME % 2) * 2 - (FRAME // 2)       # Glitzern verschiebt sich
         c.rect(x, y, x + rnd.randint(1, 3), y, rnd.choice("BBi"))
 
 
@@ -92,8 +98,6 @@ def meadow() -> list[str]:
     c = Canvas(W, H)
     _sky(c, 40)
     _sun(c, 88, 9)
-    _cloud(c, 22, 9)
-    _cloud(c, 58, 15, .8)
     c.ellipse(20, 44, 30, 9, "H")
     c.ellipse(78, 46, 36, 10, "H")
     _grass(c, 40)
@@ -105,7 +109,6 @@ def garden() -> list[str]:
     c = Canvas(W, H)
     _sky(c, 40, seed=7)
     _sun(c, 14, 8)
-    _cloud(c, 70, 10)
     for x in (10, 36, 64, 92):
         c.ellipse(x, 33, 10, 7, "K")
         c.ellipse(x + 3, 31, 5, 4, "k")
@@ -156,7 +159,6 @@ def room() -> list[str]:
 def forest() -> list[str]:
     c = Canvas(W, H)
     _sky(c, 40, seed=11)
-    _cloud(c, 50, 7, .9)
     for x, y in ((16, 24), (40, 20), (66, 25), (90, 21)):
         c.rect(x - 1, y, x + 1, 42, "N")
         c.ellipse(x, y, 10, 11, "k")
@@ -180,7 +182,6 @@ def pond() -> list[str]:
     c = Canvas(W, H)
     _sky(c, 38, seed=21)
     _sun(c, 90, 8)
-    _cloud(c, 30, 10)
     c.ellipse(52, 40, 60, 6, "H")
     for x in (8, 22):
         c.ellipse(x, 30, 7, 9, "K")
@@ -199,14 +200,18 @@ def pond() -> list[str]:
 def creek() -> list[str]:
     c = Canvas(W, H)
     _sky(c, 38, seed=31)
-    _cloud(c, 24, 8)
     # Felsen mit Wasserfall
     c.ellipse(86, 38, 26, 20, "S")
     c.ellipse(80, 30, 14, 10, "s")
     c.ellipse(97, 24, 8, 8, "s")
     c.ellipse(76, 22, 6, 3, "K")
     c.rect(82, 20, 87, 40, "i")
-    c.rect(83, 20, 84, 40, "h")
+    for y in range(20, 41):
+        if (y + FRAME * 2) % 6 < 3:
+            c.put(83, y, "h")
+        if (y + FRAME * 2 + 3) % 6 < 2:
+            c.put(86, y, "h")
+    c.ellipse(84.5, 41, 5 + FRAME % 2, 1.5, "h")
     _grass(c, 38, 0, 70, seed=32)
     _water(c, lambda y: 52 - (y - 38) * .5, 38, seed=33)
     for x, y in ((66, 48), (80, 54), (94, 46)):
@@ -220,15 +225,15 @@ def beach() -> list[str]:
     c = Canvas(W, H)
     _sky(c, 30, seed=41)
     _sun(c, 70, 9)
-    _cloud(c, 30, 8)
     c.rect(0, 28, W - 1, 33, "B")
     c.rect(0, 28, W - 1, 28, "i")
     c.rect(0, 34, W - 1, H - 1, "d")
     rnd = random.Random(42)
     for _ in range(30):
         c.put(rnd.randrange(W), rnd.randint(35, H - 1), "D")
+    wave = (0, 1, 2, 1)[FRAME]
     for y in range(34, H):
-        xs = int(60 - (y - 34) * .35)
+        xs = int(60 - (y - 34) * .35) - wave
         c.rect(xs, y, W - 1, y, "b")
         c.rect(xs - 1, y, xs, y, "h")
     for _ in range(25):
@@ -259,5 +264,32 @@ HABITATS = {
 }
 
 
-def habitat_sprite(hid: str, night: bool = False) -> dict:
-    return {"palette": NIGHT if night else DAY, "rows": HABITATS[hid][1]()}
+# Wolken: (y, Größe) je Lebensraum – werden animiert über den Himmel gezogen
+CLOUDS = {
+    "meadow": [(9, 1.0), (15, .8)], "garden": [(10, 1.0)], "room": [],
+    "forest": [(7, .9)], "pond": [(10, 1.0)], "creek": [(8, 1.0)], "beach": [(8, 1.0), (16, .7)],
+}
+# Wo es nachts Glühwürmchen gibt / tagsüber Schmetterlinge
+FIREFLIES = {"forest", "pond", "creek", "garden", "meadow"}
+BUTTERFLIES = {"meadow", "garden", "forest"}
+
+
+def habitat_sprite(hid: str, night: bool = False, frame: int = 0) -> dict:
+    global FRAME
+    FRAME = frame % FRAMES
+    try:
+        rows = HABITATS[hid][1]()
+    finally:
+        FRAME = 0
+    return {"palette": NIGHT if night else DAY, "rows": rows}
+
+
+def cloud_sprite(size: float, night: bool = False) -> dict:
+    w = int(18 * size) + 4
+    h = int(7 * size) + 3
+    c = Canvas(w, h)
+    cx, cy = w / 2, h / 2 + .5
+    c.ellipse(cx, cy, 6 * size, 2.4 * size, "c")
+    c.ellipse(cx - 3 * size, cy + .5, 3.5 * size, 2 * size, "c")
+    c.ellipse(cx + 2 * size, cy - 1.6 * size, 3.4 * size, 2.4 * size, "c")
+    return {"palette": NIGHT if night else DAY, "rows": c.rows(None)}

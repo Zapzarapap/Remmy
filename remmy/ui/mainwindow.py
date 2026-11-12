@@ -14,15 +14,18 @@ from .. import APP_NAME
 from ..core.cardformat import CardSet, FormatError, load_file
 from ..core.session import Exam, StudySession, select_cards
 from ..core.storage import Storage
+from ..pet.state import PetState, streak_days
 from .dialogs import (ImportConflictDialog, PasteDialog, PromptDialog, SettingsDialog,
                       ShortcutsDialog)
 from .editor import EditorPage
 from .exam import ExamPage
 from .library import LibraryPage
+from .pet_corner import MiniPet, PetCorner
+from .pet_page import PetPage, coin_label
 from .setpage import SetPage
 from .study import StudyPage
 from .theme import apply_theme, make_pixmap, theme
-from .widgets import ClickableFrame, Toast, button, label, refresh_icons
+from .widgets import BottomSpace, ClickableFrame, Toast, button, label, refresh_icons
 
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
 
@@ -31,6 +34,7 @@ class MainWindow(QMainWindow):
     def __init__(self, storage: Storage):
         super().__init__()
         self.storage = storage
+        self.pet = PetState(storage.root)
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(900, 640)
         self.setAcceptDrops(True)
@@ -66,6 +70,16 @@ class MainWindow(QMainWindow):
         brand.clicked.connect(self.go_library)
         tl.addWidget(brand)
         tl.addStretch(1)
+        self.token_chip = ClickableFrame()
+        self.token_chip.setCursor(Qt.PointingHandCursor)
+        self.token_chip.setToolTip("Deine Tokens – Klick öffnet dein Haustier (Strg+T)")
+        tcl = QHBoxLayout(self.token_chip)
+        tcl.setContentsMargins(8, 2, 10, 2)
+        self.token_label = coin_label("0", None, 2)
+        tcl.addWidget(self.token_label)
+        self.token_chip.clicked.connect(self.go_pet)
+        tl.addWidget(self.token_chip)
+        tl.addSpacing(6)
         self.keys_btn = button("", "icon", "keyboard", tip="Tastenkürzel (F1)")
         self.keys_btn.clicked.connect(self.show_shortcuts)
         self.theme_btn = button("", "icon", "moon", tip="Hell/Dunkel umschalten (Strg+D)")
@@ -84,9 +98,15 @@ class MainWindow(QMainWindow):
         self.study = StudyPage(self)
         self.exam = ExamPage(self)
         self.editor = EditorPage(self)
-        for p in (self.library, self.setpage, self.study, self.exam, self.editor):
+        self.petpage = PetPage(self)
+        for p in (self.library, self.setpage, self.study, self.exam, self.editor, self.petpage):
             self.stack.addWidget(p)
 
+        self.corner = PetCorner(self, root)
+        self.corner.open_page.connect(self.go_pet)
+        self.mini = MiniPet(self, root)
+        self.corner.hide()
+        self.mini.hide()
         self._toast = Toast(root)
         self._shortcuts()
         self._update_chrome()
@@ -115,7 +135,7 @@ class MainWindow(QMainWindow):
         for key, name in (("Ctrl+O", "import"), ("Ctrl+Shift+V", "paste"), ("Ctrl+P", "prompt"),
                           ("Ctrl+N", "new"), ("Ctrl+D", "theme"), ("Ctrl+,", "settings"),
                           ("F1", "help"), ("Esc", "back"), ("Ctrl+S", "save"),
-                          ("Ctrl+1", "tab1"), ("Ctrl+2", "tab2"), ("Ctrl+3", "tab3"), ("Ctrl+4", "tab4")):
+                          ("Ctrl+T", "pet"), ("Ctrl+1", "tab1"), ("Ctrl+2", "tab2"), ("Ctrl+3", "tab3"), ("Ctrl+4", "tab4")):
             sc(key, name)
 
     def on_shortcut(self, name: str):
@@ -136,6 +156,9 @@ class MainWindow(QMainWindow):
             self.open_editor(None)
         elif name == "theme":
             self.toggle_theme()
+        elif name == "pet":
+            if self.pet_mode_on and not (page is self.exam and self.exam.running) and page is not self.study:
+                self.go_pet()
         elif name == "settings":
             self.show_settings()
         elif name == "help":
@@ -150,6 +173,7 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
+        self._position_overlays()
         if self._toast.isVisible():
             par = self._toast.parentWidget()
             self._toast.move((par.width() - self._toast.width()) // 2,
@@ -187,6 +211,7 @@ class MainWindow(QMainWindow):
         self.logo.setPixmap(make_pixmap("logo", 22, theme.color("accent")))
         self.theme_btn.setProperty("icon_name", "sun" if theme.dark else "moon")
         refresh_icons(self)
+        self.update_pet_overlays()
 
     def _show(self, page) -> bool:
         cur = self.stack.currentWidget()
@@ -197,6 +222,82 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(page)
         self._update_chrome()
         return True
+
+    # ------------------------------------------------------------- Haustier
+    @property
+    def pet_mode_on(self) -> bool:
+        return bool(self.storage.settings.get("pet_mode", False))
+
+    def go_pet(self):
+        if not self.pet_mode_on:
+            return
+        if not self._show(self.petpage):
+            return
+        self.petpage.refresh()
+
+    def pet_changed(self, reload_scene: bool = True):
+        """Nach Kauf, Fütterung, Tier-/Namenswechsel: Anzeigen aktualisieren."""
+        self.token_label.text_label.setText(str(self.pet.tokens))
+        self.corner.refresh(reload_scene)
+        self.mini.refresh(reload_scene)
+        self.update_pet_overlays()
+
+    def update_pet_overlays(self):
+        if not hasattr(self, "corner"):
+            return
+        on = self.pet_mode_on
+        has = on and self.pet.has_pet
+        page = self.stack.currentWidget()
+        self.token_chip.setVisible(on)
+        self.token_label.text_label.setText(str(self.pet.tokens))
+        show_corner = has and (page is self.library or (
+            page is self.setpage and self.setpage.stack.currentWidget() is not self.setpage.cards_tab))
+        show_mini = has and page in (self.study, self.exam)
+        if show_corner and not self.corner.isVisible():
+            self.corner.refresh()
+        if show_mini and not self.mini.isVisible():
+            self.mini.refresh()
+        self.corner.setVisible(show_corner)
+        self.mini.setVisible(show_mini)
+        space = self.corner.sizeHint().height() + 20 if show_corner else 0
+        for b in self.findChildren(BottomSpace):
+            b.setFixedHeight(space)
+        self._position_overlays()
+
+    def _position_overlays(self):
+        if not hasattr(self, "corner"):
+            return
+        root = self.centralWidget()
+        self.corner.adjustSize()
+        self.corner.move(root.width() - self.corner.width() - 18, root.height() - self.corner.height() - 18)
+        self.mini.adjustSize()
+        self.mini.move(root.width() - self.mini.width() - 14, root.height() - self.mini.height() - 8)
+        self.corner.raise_()
+        self.mini.raise_()
+        self._toast.raise_()
+
+    def earn_for_cards(self, delta: int):
+        """Tokens für bewertete Karten (negativ bei Rückgängig)."""
+        got = self.pet.earn(delta)
+        self.token_label.text_label.setText(str(self.pet.tokens))
+        if got > 0 and self.pet_mode_on and self.mini.isVisible():
+            self.mini.scene.card_done(got)
+        return got
+
+    def reward_session(self, rated: int) -> dict:
+        r = self.pet.session_reward(rated, streak_days(self.storage.activity()))
+        self.token_label.text_label.setText(str(self.pet.tokens))
+        total = r["session"] + r["streak"]
+        if self.pet_mode_on and self.mini.isVisible():
+            self.mini.scene.celebrate(total + rated)
+        return r
+
+    def reward_exam(self, answered: int, passed: bool) -> int:
+        n = self.pet.exam_reward(answered, passed)
+        self.token_label.text_label.setText(str(self.pet.tokens))
+        if self.pet_mode_on and self.mini.isVisible():
+            self.mini.scene.celebrate(n)
+        return n
 
     # ------------------------------------------------------------ Navigation
     def go_library(self, force: bool = False):
@@ -422,10 +523,19 @@ class MainWindow(QMainWindow):
 
     def show_settings(self):
         old = self.storage.settings.get("theme")
+        old_pet = self.pet_mode_on
         if SettingsDialog(self, self.storage).exec():
             if self.storage.settings.get("theme") != old:
                 self.apply_theme()
             self._refresh_current()
+            self.update_pet_overlays()
+            if self.pet_mode_on and not old_pet:
+                if not self.pet.has_pet:
+                    self.go_pet()
+                else:
+                    self.toast(f"Pet Mode an – {self.pet.name} ist wieder da")
+            elif old_pet and not self.pet_mode_on and self.stack.currentWidget() is self.petpage:
+                self.go_library()
 
     def show_shortcuts(self):
         ShortcutsDialog(self).exec()
@@ -440,6 +550,9 @@ class MainWindow(QMainWindow):
         self._update_chrome()
         refresh_icons(self)
         self._refresh_current()
+        self.pet_changed()
+        if self.stack.currentWidget() is self.petpage:
+            self.petpage.refresh()
         for w in self.findChildren(QWidget):
             w.update()
 

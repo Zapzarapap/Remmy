@@ -227,5 +227,6 @@ def test_side_calm_and_wheel(win):
     assert page.tabs.currentIndex() == 1
     # schmales Fenster: Shop passt in die Breite
     win.resize(920, 700)
-    QApplication.processEvents()
+    for _ in range(6):
+        QApplication.processEvents()
     assert page.content.width() <= page.area.viewport().width()

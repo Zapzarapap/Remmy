@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QGridLayout, QHBoxLayout, QLabel, QLineEdit, QSizePolicy, QTabBar,
                                QVBoxLayout, QWidget)
@@ -330,8 +330,9 @@ class PetPage(QWidget):
         self._fit_scene()
 
     def _avail_width(self) -> int:
-        # Breite des sichtbaren Bereichs (nicht des Inhalts) – sonst wächst die Seite nie zurück
-        return min(1000, self.area.viewport().width() - 72)
+        # Breite der Seite selbst (nicht des Inhalts) – sonst wächst die Seite nie zurück.
+        # 72 = Seitenränder, 14 = Platz für die Scrollleiste
+        return max(280, min(1000, self.width() - 72 - 14))
 
     def _cols(self) -> int:
         w = self._avail_width() - 40
@@ -364,8 +365,14 @@ class PetPage(QWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
+        self._relayout()
+        QTimer.singleShot(0, self._relayout)
+
+    def _relayout(self):
+        if self.scene is None:
+            return
         self._fit_scene()
-        if self.scene is not None and getattr(self, "_grid_cols", 0) and self._cols() != self._grid_cols:
+        if getattr(self, "_grid_cols", 0) and self._cols() != self._grid_cols:
             self._fill_grid()
 
     def showEvent(self, e):

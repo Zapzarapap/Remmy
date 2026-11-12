@@ -12,11 +12,13 @@ from .storage import SetProgress
 
 MODES = {"flash": "Karteikarten", "mc": "Multiple Choice", "mixed": "Gemischt"}
 SCOPES = {
-    "due": "Fällige + neue Karten",
-    "all": "Alle Karten",
-    "weak": "Schwache Karten (Box 1–2)",
+    "due": "Fällige zuerst, dann auffüllen",
+    "weak": "Nur schwache Karten (Box 1–2)",
     "new": "Nur neue Karten",
+    "all": "Zufällig aus allen Karten",
 }
+SESSION_SIZES = [10, 20, 30, 50, 100]
+DEFAULT_SESSION_SIZE = 20
 REQUEUE_GAP = 4      # „nicht gewusst“ kommt nach so vielen Karten erneut
 MAX_REQUEUES = 2     # höchstens so oft pro Karte und Sitzung
 
@@ -41,18 +43,25 @@ def _due_key(p: CardProgress):
 
 
 def select_cards(cs: CardSet, prog: SetProgress, scope: str, *,
-                 chapters=None, tags=None, new_limit: int = 0, limit: int = 0,
+                 chapters=None, tags=None, count: int = 0,
                  shuffle: bool = True, on: date | None = None,
                  rng: random.Random | None = None) -> list[Card]:
+    """Wählt die Karten einer Sitzung aus. ``count`` = Anzahl verschiedener Karten (0 = alle).
+
+    „due“ nimmt zuerst die fälligen Karten (schwächste zuerst), füllt dann mit neuen
+    Karten auf und danach mit gelernten, noch nicht fälligen Karten (die am ehesten
+    fälligen zuerst) – so gibt es genau ``count`` Karten, solange das Set genug hat.
+    """
     rng = rng or random.Random()
+    on = on or date.today()
     pool = filter_cards(cs, chapters, tags)
     if scope == "due":
         due = sorted((c for c in pool if prog.peek(c.id).is_due(on)),
                      key=lambda c: _due_key(prog.peek(c.id)))
         new = [c for c in pool if prog.peek(c.id).is_new]
-        if new_limit > 0:
-            new = new[:new_limit]
-        chosen = due + new
+        rest = sorted((c for c in pool if not prog.peek(c.id).is_new and not prog.peek(c.id).is_due(on)),
+                      key=lambda c: (prog.peek(c.id).due or "", prog.peek(c.id).box))
+        chosen = due + new + rest
     elif scope == "weak":
         chosen = sorted((c for c in pool if prog.peek(c.id).box in (1, 2)),
                         key=lambda c: _due_key(prog.peek(c.id)))
@@ -60,11 +69,27 @@ def select_cards(cs: CardSet, prog: SetProgress, scope: str, *,
         chosen = [c for c in pool if prog.peek(c.id).is_new]
     else:
         chosen = list(pool)
-    if limit > 0:
-        chosen = chosen[:limit]
+        rng.shuffle(chosen)
+    if count > 0:
+        chosen = chosen[:count]
     if shuffle:
         rng.shuffle(chosen)
     return chosen
+
+
+def selection_breakdown(cards: list[Card], prog: SetProgress, on: date | None = None) -> dict[str, int]:
+    """Zusammensetzung einer Auswahl: fällig / neu / vorgezogen."""
+    on = on or date.today()
+    out = {"due": 0, "new": 0, "early": 0}
+    for c in cards:
+        p = prog.peek(c.id)
+        if p.is_new:
+            out["new"] += 1
+        elif p.is_due(on):
+            out["due"] += 1
+        else:
+            out["early"] += 1
+    return out
 
 
 def kind_for(card: Card, mode: str, rng: random.Random) -> str:
@@ -109,6 +134,7 @@ class StudySession:
     moved_up: int = 0
     moved_down: int = 0
     learned: int = 0                        # neue Karten erstmals gelernt
+    skipped: list[str] = field(default_factory=list)       # auf „später“ verschoben
     started: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
     _undo: dict | None = field(default=None, repr=False)
     _applied: set = field(default_factory=set, repr=False)
@@ -156,13 +182,9 @@ class StudySession:
         on = on or date.today()
         day = on.isoformat()
         old = prog.peek(cid)
-        self._undo = {
-            "pos": self.pos, "items": [dict(i) for i in self.items],
-            "first": dict(self.first), "requeues": dict(self.requeues),
-            "applied": set(self._applied),
-            "moved_up": self.moved_up, "moved_down": self.moved_down, "learned": self.learned,
-            "cid": cid, "had": cid in prog.cards, "prog": old.to_dict(), "day": day,
-        }
+        self._undo = self._snapshot()
+        self._undo.update({"kind": "rate", "cid": cid, "had": cid in prog.cards,
+                           "prog": old.to_dict(), "day": day})
         old_box, new_box = old.box, old.box
         if cid not in self.first:
             self.first[cid] = rating
@@ -185,6 +207,32 @@ class StudySession:
         self.pos += 1
         return old_box, new_box
 
+    def skip(self) -> str | None:
+        """Verschiebt die aktuelle Karte auf später: raus aus dieser Sitzung, ohne Bewertung.
+
+        Leitner-Fortschritt und Statistik bleiben unverändert – in der nächsten
+        Sitzung ist die Karte wieder dabei.
+        """
+        item = self.current
+        if item is None:
+            return None
+        cid = item["id"]
+        self._undo = self._snapshot()
+        self._undo["kind"] = "skip"
+        # aktuelle und alle späteren Vorkommen (Wiedervorlagen) entfernen
+        self.items = self.items[:self.pos] + [it for it in self.items[self.pos:] if it["id"] != cid]
+        if cid not in self.skipped:
+            self.skipped.append(cid)
+        return cid
+
+    def _snapshot(self) -> dict:
+        return {
+            "pos": self.pos, "items": [dict(i) for i in self.items],
+            "first": dict(self.first), "requeues": dict(self.requeues),
+            "applied": set(self._applied), "skipped": list(self.skipped),
+            "moved_up": self.moved_up, "moved_down": self.moved_down, "learned": self.learned,
+        }
+
     @property
     def can_undo(self) -> bool:
         return self._undo is not None
@@ -201,15 +249,17 @@ class StudySession:
         self.moved_up = u["moved_up"]
         self.moved_down = u["moved_down"]
         self.learned = u["learned"]
-        if u["had"]:
-            prog.cards[u["cid"]] = CardProgress.from_dict(u["prog"])
-        else:
-            prog.cards.pop(u["cid"], None)
-        n = prog.days.get(u["day"], 0) - 1
-        if n > 0:
-            prog.days[u["day"]] = n
-        else:
-            prog.days.pop(u["day"], None)
+        self.skipped = u["skipped"]
+        if u.get("kind") == "rate":
+            if u["had"]:
+                prog.cards[u["cid"]] = CardProgress.from_dict(u["prog"])
+            else:
+                prog.cards.pop(u["cid"], None)
+            n = prog.days.get(u["day"], 0) - 1
+            if n > 0:
+                prog.days[u["day"]] = n
+            else:
+                prog.days.pop(u["day"], None)
         self._undo = None
         return True
 
@@ -219,7 +269,8 @@ class StudySession:
             "items": self.items, "mode": self.mode, "scope": self.scope,
             "requeue": self.requeue, "graded": self.graded, "pos": self.pos, "first": self.first,
             "requeues": self.requeues, "moved_up": self.moved_up,
-            "moved_down": self.moved_down, "learned": self.learned, "started": self.started,
+            "moved_down": self.moved_down, "learned": self.learned, "skipped": self.skipped,
+            "started": self.started,
         }
 
     @classmethod
@@ -245,6 +296,7 @@ class StudySession:
                 requeues={str(k): int(v) for k, v in (d.get("requeues") or {}).items()},
                 moved_up=int(d.get("moved_up", 0)), moved_down=int(d.get("moved_down", 0)),
                 learned=int(d.get("learned", 0)),
+                skipped=[str(x) for x in (d.get("skipped") or []) if str(x) in ids],
                 started=str(d.get("started", "")),
             )
         except (TypeError, ValueError, AttributeError):

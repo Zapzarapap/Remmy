@@ -52,6 +52,8 @@ cards = select_cards(cs, st.load_progress(sid), "all", shuffle=False)
 win.start_study(sid, cards, "flash", "all")
 shot("07-study-question")
 win.study.reveal(); shot("08-study-answer")
+win.study.leave(); win.open_set(sid); win.setpage.study_tab.size.buttons["10"].click(); shot("02c-set-study-size10")
+win.start_study(sid, cards, "flash", "all")
 win.study.rate(3); win.study.rate if False else None
 # MC
 win.start_study(sid, [cs.cards[3]] + cards[:3], "mc", "all")

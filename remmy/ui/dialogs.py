@@ -191,21 +191,13 @@ class SettingsDialog(BaseDialog):
         for k, v in self.THEMES.items():
             self.theme.addItem(v, k)
         self.theme.setCurrentIndex(max(0, self.theme.findData(s.get("theme", "system"))))
-        self.new_limit = QSpinBox()
-        self.new_limit.setRange(0, 500)
-        self.new_limit.setSpecialValueText("unbegrenzt")
-        self.new_limit.setSuffix(" Karten")
-        self.new_limit.setValue(int(s.get("new_per_session", 20)))
         self.requeue = QCheckBox("„Nicht gewusst“-Karten in derselben Sitzung wiederholen")
         self.requeue.setChecked(bool(s.get("requeue_wrong", True)))
         grid.addWidget(label("Design"), 0, 0)
         grid.addWidget(self.theme, 0, 1)
-        grid.addWidget(label("Neue Karten pro Sitzung"), 1, 0)
-        grid.addWidget(self.new_limit, 1, 1)
         grid.setColumnStretch(1, 1)
         self.lay.addLayout(grid)
-        self.lay.addWidget(label("Gilt für die Auswahl „Fällige + neue Karten“. So bleibt die tägliche "
-                                 "Menge überschaubar.", "small", wrap=True))
+        self.lay.addSpacing(4)
         self.lay.addWidget(self.requeue)
         self.lay.addWidget(label("Die Karte kommt nach ein paar anderen Karten noch einmal (max. 2×). "
                                  "Für das Leitner-System zählt nur die erste Bewertung.", "small", wrap=True))
@@ -232,7 +224,6 @@ class SettingsDialog(BaseDialog):
     def save(self):
         s = self.storage.settings
         s["theme"] = self.theme.currentData()
-        s["new_per_session"] = self.new_limit.value()
         s["requeue_wrong"] = self.requeue.isChecked()
         self.storage.save_settings()
         self.accept()
@@ -248,7 +239,8 @@ SHORTCUTS = [
     ("Set-Seite", [("Enter", "Sitzung bzw. Prüfung starten"), ("Strg+1 … 4", "Lernen · Prüfung · Statistik · Karten")]),
     ("Lernen", [("Leertaste / Enter", "Antwort zeigen · prüfen · weiter"),
                 ("1 · 2 · 3", "Nicht gewusst · teilweise · gewusst"),
-                ("1 – 8", "Multiple-Choice-Option wählen"), ("Strg+Z", "Letzte Bewertung rückgängig"),
+                ("1 – 8", "Multiple-Choice-Option wählen"), ("S", "Karte auf später verschieben"),
+                ("Strg+Z", "Letzte Aktion rückgängig"),
                 ("Esc", "Pausieren (Fortschritt bleibt)")]),
     ("Editor", [("Strg+S", "Speichern"), ("Strg+N", "Neue Karte"), ("Entf", "Karte löschen (in der Liste)")]),
 ]

@@ -210,12 +210,11 @@ class CheckList(QWidget):
             self.box.addWidget(cb)
             self.checks.append((it, cb))
         self.box.addStretch(1)
-        self.box.activate()
-        full = self.box.sizeHint().height()
-        if self.checks:
-            per = self.checks[0][1].sizeHint().height() + self.box.spacing()
-            full = min(full, 20 + per * 6)
-        self.area.setFixedHeight(full)
+        # Höhe aus Zeilenzahl berechnen (Layouts ignorieren noch nicht angezeigte Widgets)
+        m = self.box.contentsMargins()
+        rows = min(max(len(items), 1), 6)
+        row_h = self.checks[0][1].sizeHint().height() if self.checks else 22
+        self.area.setFixedHeight(m.top() + m.bottom() + rows * row_h + (rows - 1) * self.box.spacing())
 
     def _set_all(self, on: bool) -> None:
         for _, cb in self.checks:

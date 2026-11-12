@@ -267,14 +267,11 @@ class MainWindow(QMainWindow):
         mode = st.get("study_mode", "flash")
         if cs.mc_count == 0:
             mode = "flash"
-        cards = select_cards(cs, prog, "due", new_limit=int(st.get("new_per_session", 20)),
+        cards = select_cards(cs, prog, "due", count=int(st.get("session_size", 20)),
                              shuffle=bool(st.get("shuffle", True)))
-        scope = "due"
         if not cards:
-            cards = select_cards(cs, prog, "all", shuffle=True)
-            scope = "all"
-            self.toast("Heute ist nichts fällig – du übst alle Karten")
-        self.start_study(set_id, cards, mode, scope)
+            return
+        self.start_study(set_id, cards, mode, "due")
 
     def practice_ids(self, set_id: str, ids: list[str], mode: str | None = None):
         cs = self.storage.load_set(set_id)

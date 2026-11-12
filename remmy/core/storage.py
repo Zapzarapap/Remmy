@@ -21,7 +21,7 @@ from .leitner import CardProgress
 
 DEFAULT_SETTINGS = {
     "theme": "system",          # system | light | dark
-    "new_per_session": 20,      # 0 = unbegrenzt
+    "session_size": 20,         # Karten pro Durchlauf (10/20/30/50/100)
     "requeue_wrong": True,      # „nicht gewusst“ in der Sitzung erneut zeigen
     "shuffle": True,
     "last_set": "",

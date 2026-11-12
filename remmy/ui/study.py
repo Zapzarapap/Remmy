@@ -198,6 +198,17 @@ class StudyPage(QWidget):
         _nofocus(self.check_btn, self.next_btn)
         cl.addWidget(self.check_btn)
         cl.addWidget(self.next_btn)
+        self.skip_row = QWidget()
+        skl = QHBoxLayout(self.skip_row)
+        skl.setContentsMargins(0, 0, 0, 0)
+        skl.addStretch(1)
+        self.skip_btn = button("Später zeigen", "link",
+                               tip="Karte überspringen – sie kommt erst in der nächsten Sitzung wieder (S). "
+                                   "Box und Statistik bleiben unverändert.")
+        self.skip_btn.setFocusPolicy(Qt.NoFocus)
+        self.skip_btn.clicked.connect(self.skip)
+        skl.addWidget(self.skip_btn)
+        cl.addWidget(self.skip_row)
 
         card_page = QWidget()
         cpl = QVBoxLayout(card_page)
@@ -230,6 +241,7 @@ class StudyPage(QWidget):
         for n in range(1, 9):
             sc([str(n)], lambda n=n: self.number(n))
         sc(["Ctrl+Z"], self.undo)
+        sc(["S"], self.skip)
 
     # ----------------------------------------------------------- Steuerung
     def begin(self, set_id: str, session: StudySession):
@@ -295,6 +307,7 @@ class StudyPage(QWidget):
         self.check_btn.hide()
         clear_layout(self.opt_box)
         self.opt_buttons = []
+        self.skip_row.show()
         if self.kind == "flash":
             self.hint.hide()
             self.reveal_btn.show()
@@ -328,6 +341,8 @@ class StudyPage(QWidget):
                 pairs.append(("Enter", "prüfen"))
         else:
             pairs = [("Enter", "weiter")]
+        if self.state != "checked":
+            pairs.append(("S", "später"))
         pairs += [("Strg+Z", "rückgängig"), ("Esc", "pausieren")]
         self.hints.addWidget(hint_row(pairs))
 
@@ -389,6 +404,7 @@ class StudyPage(QWidget):
             b.setEnabled(False)
             b.setCursor(Qt.ArrowCursor)
         self.check_btn.hide()
+        self.skip_row.hide()
         titles = {3: ("Richtig!", "ok", "ok"), 2: ("Teilweise richtig", "mid", "mid"),
                   1: ("Leider falsch", "bad", "bad")}
         t, role, state = titles[r]
@@ -438,12 +454,21 @@ class StudyPage(QWidget):
         elif self.state == "question":
             self.toggle(n - 1)
 
+    def skip(self):
+        if (self.session is None or self.session.done or self.stack.currentIndex() != 0
+                or self.state == "checked"):
+            return
+        self.session.skip()
+        self._persist()
+        self.show_card()
+        self.win.toast("Kommt in der nächsten Sitzung wieder")
+
     def undo(self):
         if self.session and self.session.can_undo and self.session.undo(self.prog):
             self._persist()
             self.stack.setCurrentIndex(0)
             self.show_card()
-            self.win.toast("Letzte Bewertung rückgängig gemacht")
+            self.win.toast("Rückgängig gemacht")
 
     def leave(self):
         self.win.open_set(self.set_id)
@@ -464,8 +489,12 @@ class StudyPage(QWidget):
         L.addWidget(t)
         c = s.counts()
         n = sum(c.values())
-        L.addWidget(label(f"{n} {'Karte' if n == 1 else 'Karten'} bearbeitet"
-                          + (" · Leitner unverändert (freies Üben)" if not s.graded else ""), "muted"))
+        sub = f"{n} {'Karte' if n == 1 else 'Karten'} bearbeitet"
+        if not s.graded:
+            sub += " · Leitner unverändert (freies Üben)"
+            if s.skipped:
+                sub += f" · {len(s.skipped)} auf später verschoben"
+        L.addWidget(label(sub, "muted"))
         row = QHBoxLayout()
         row.setSpacing(10)
         for r, title, role in ((3, "Gewusst", "ok"), (2, "Teilweise", "mid"), (1, "Nicht gewusst", "bad")):
@@ -485,6 +514,8 @@ class StudyPage(QWidget):
                 bits.append(f"{s.moved_up} eine Box weiter")
             if s.moved_down:
                 bits.append(f"{s.moved_down} zurück in Box 1")
+            if s.skipped:
+                bits.append(f"{len(s.skipped)} auf später verschoben")
             o = overview(self.cs, self.prog)
             if o.due:
                 bits.append(f"noch {o.due} heute fällig")

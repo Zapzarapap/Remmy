@@ -44,6 +44,10 @@ per Drag & Drop ins Fenster ziehen oder Sets direkt in der App schreiben (**Neue
   Wiederholung: Box 1 sofort · Box 2 nach 1 Tag · Box 3 nach 3 · Box 4 nach 7 · Box 5 nach 21 Tagen.
 - **Erklärung** zu jeder Karte nach dem Antworten.
 - **Prüfungsmodus**: zufällige Fragen, optionales Zeitlimit, Punkte, Note, Auflösung aller Fragen.
+- **Karten pro Durchlauf**: 10 · 20 · 30 · 50 · 100. Du bekommst genau so viele Karten – zuerst die fälligen
+  (schwächste zuerst), dann neue, dann vorgezogene. Weniger nur, wenn das Set nicht mehr hergibt.
+- **Später zeigen** (Taste S): Karte überspringen, sie kommt erst in der nächsten Sitzung wieder.
+  Box und Statistik bleiben unverändert.
 - **Kapitel & Tags** zum gezielten Üben, außerdem „nur schwache Karten“ und „nur neue Karten“.
 - **Bibliothek** mit beliebig vielen Sets, je eigenem Fortschritt; unterbrochene Sitzungen lassen sich fortsetzen.
 - **Statistik**: Boxen, Trefferquote, Aktivität der letzten 30 Tage, Kapitel-Fortschritt, schwierigste Karten.
@@ -104,7 +108,7 @@ pip install -r requirements-dev.txt
 python run_remmy.py                 # starten
 python -m pytest -q tests           # Tests
 python -m PyInstaller Remmy.spec    # dist/Remmy/Remmy.exe
-iscc /DAppVersion=1.0.1 installer\remmy.iss   # dist/Remmy-Setup.exe (Inno Setup 6)
+iscc /DAppVersion=1.1.0 installer\remmy.iss   # dist/Remmy-Setup.exe (Inno Setup 6)
 ```
 
 Python 3.13, PySide6 (Qt 6). Schrift: [Inter](https://rsms.me/inter/) (SIL Open Font License).

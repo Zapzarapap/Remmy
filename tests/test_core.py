@@ -7,7 +7,7 @@ import pytest
 from remmy.core.cardformat import FormatError, parse_text, make_card_id, CardSet
 from remmy.core.leitner import CardProgress, apply_rating, INTERVALS
 from remmy.core.prompt import build_prompt, EXAMPLE
-from remmy.core.session import (StudySession, Exam, select_cards, mc_rating, grade_for,
+from remmy.core.session import (StudySession, Exam, select_cards, selection_breakdown, mc_rating, grade_for,
                                 build_options, eligible_exam_cards)
 from remmy.core.storage import Storage, SetProgress, streak
 
@@ -140,20 +140,90 @@ def test_select_and_session_with_requeue_and_undo():
     assert s.counts() == {1: 1, 2: 1, 3: 1} and s.mistakes() == [cards[0].id]
     # Danach sind Q1 und Q3 (beide Box 1, heute fällig) fällig, Q2 (Box 2) erst morgen
     due = select_cards(cs, prog, "due", shuffle=False, on=d)
-    assert {c.question for c in due} == {"Q1", "Q3"}
+    assert [c.question for c in due][:2] in (["Q1", "Q3"], ["Q3", "Q1"])
+    assert [c.question for c in due][2] == "Q2"          # aufgefüllt, weil noch Platz ist
+    assert [c.question for c in select_cards(cs, prog, "due", count=2, shuffle=False, on=d)] \
+        in (["Q1", "Q3"], ["Q3", "Q1"])
     assert [c.question for c in select_cards(cs, prog, "due", shuffle=False,
                                              on=d + timedelta(days=1))] != []
     weak = select_cards(cs, prog, "weak", shuffle=False, on=d)
     assert {c.question for c in weak} == {"Q1", "Q2", "Q3"}
 
 
-def test_filters_and_limits():
+def test_filters_and_counts():
     cs = make_cs()
     prog = SetProgress()
     assert len(select_cards(cs, prog, "all", chapters=["K1"], shuffle=False)) == 2
     assert len(select_cards(cs, prog, "all", tags=["t2"], shuffle=False)) == 1
-    assert len(select_cards(cs, prog, "due", new_limit=1, shuffle=False)) == 1
-    assert len(select_cards(cs, prog, "all", limit=2)) == 2
+    assert len(select_cards(cs, prog, "due", count=1, shuffle=False)) == 1
+    assert len(select_cards(cs, prog, "all", count=2)) == 2
+    assert len(select_cards(cs, prog, "due", count=20)) == 3   # mehr hat das Set nicht
+
+
+def _big_set(n=60):
+    return parse_text(json.dumps({"title": "Groß", "cards": [
+        {"question": f"F{i}", "answer": f"A{i}"} for i in range(n)]}))[0]
+
+
+def test_fill_to_count_priority():
+    cs = _big_set(60)
+    prog = SetProgress()
+    d = date(2026, 3, 10)
+    ids = [c.id for c in cs.cards]
+    # 5 fällig (Box 1 heute), 10 gelernt & nicht fällig, Rest neu
+    for i in range(5):
+        prog.cards[ids[i]] = CardProgress(box=1, due=d.isoformat(), reviews=1)
+    for i in range(5, 15):
+        prog.cards[ids[i]] = CardProgress(box=3, due=(d + timedelta(days=i)).isoformat(), reviews=2)
+    sel = select_cards(cs, prog, "due", count=20, shuffle=False, on=d)
+    assert len(sel) == 20
+    got = [c.id for c in sel]
+    assert got[:5] == ids[:5]                    # fällige zuerst
+    assert got[5:] == ids[15:30]                 # dann neue
+    # ohne neue Karten: auffüllen mit vorgezogenen, früheste Fälligkeit zuerst
+    for i in range(15, 60):
+        prog.cards[ids[i]] = CardProgress(box=4, due=(d + timedelta(days=30 + i)).isoformat(), reviews=3)
+    sel = select_cards(cs, prog, "due", count=10, shuffle=False, on=d)
+    assert [c.id for c in sel] == ids[:10]
+    b = selection_breakdown(sel, prog, d)
+    assert b == {"due": 5, "new": 0, "early": 5}
+    # 100 bei 60 Karten -> 60; gemischt bleibt es dieselbe Menge
+    assert len(select_cards(cs, prog, "due", count=100, on=d)) == 60
+    assert {c.id for c in select_cards(cs, prog, "due", count=20, on=d)} == \
+        {c.id for c in select_cards(cs, prog, "due", count=20, shuffle=False, on=d)}
+    # „zufällig aus allen“ liefert genau count verschiedene Karten
+    r = select_cards(cs, prog, "all", count=30, rng=random.Random(4))
+    assert len({c.id for c in r}) == 30
+
+
+def test_skip_removes_card_and_undo():
+    cs = make_cs()
+    prog = SetProgress()
+    d = date(2026, 1, 1)
+    s = StudySession.create(cs.cards, "flash", "due", requeue=True, rng=random.Random(1))
+    first = s.current["id"]
+    s.rate(1, prog, d)                           # wird wiedervorgelegt
+    assert sum(1 for it in s.items if it["id"] == first) == 2
+    second = s.current["id"]
+    assert s.skip() == second
+    assert all(it["id"] != second for it in s.items[s.pos:]) and second not in prog.cards
+    assert s.skipped == [second] and s.can_undo
+    assert s.undo(prog)                          # Überspringen rückgängig
+    assert s.current["id"] == second and s.skipped == [] and first in prog.cards
+    s.skip()
+    s.rate(3, prog, d)                           # dritte Karte
+    assert s.current["id"] == first              # Wiedervorlage
+    s.skip()                                     # auch Wiedervorlage überspringbar
+    assert s.done and s.skipped == [second, first]
+    assert prog.cards[first].box == 1            # Leitner bleibt wie bewertet
+    assert second not in prog.cards and sum(prog.days.values()) == 2
+    # gespeichert/fortgesetzt bleibt die Liste erhalten
+    s2 = StudySession.create(cs.cards, "flash", "due", requeue=False, rng=random.Random(1))
+    s2.skip()
+    r = StudySession.from_dict(json.loads(json.dumps(s2.to_dict())), cs)
+    assert r.skipped == s2.skipped and len(r.items) == 2
+    # nächste Sitzung: übersprungene Karte ist wieder dabei
+    assert second in {c.id for c in select_cards(cs, prog, "due", count=20, on=d)}
 
 
 def test_session_roundtrip_and_resume_after_card_deleted():

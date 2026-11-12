@@ -204,9 +204,7 @@ def test_filters_and_scopes(win):
     tab.filters.chapters.checks[0][1].setChecked(True)
     assert "3 Karten" in tab.preview.text()
     assert "1 von 4 Kapiteln" in tab.filters.summary.text()
-    tab.limit.setValue(2)
-    assert "2 Karten" in tab.preview.text()
-    tab.limit.setValue(0)
+    assert tab.preview.text() == "3 Karten in dieser Sitzung: 3 neu. Mehr gibt dein Filter nicht her."
     tab.scope.setCurrentIndex(tab.scope.findData("weak"))
     assert not tab.start_btn.isEnabled()
     tab.scope.setCurrentIndex(tab.scope.findData("due"))
@@ -350,11 +348,11 @@ def test_dialogs_theme_and_shortcuts(win, app):
     assert p2.result is None and p2.error.isVisible() or p2.error.text()
 
     s = dialogs.SettingsDialog(win, win.storage)
-    s.new_limit.setValue(5); s.requeue.setChecked(False); s.save()
-    assert win.storage.settings["new_per_session"] == 5
+    s.requeue.setChecked(False); s.save()
+    assert win.storage.settings["requeue_wrong"] is False
     sid, cs = load_example(win)
     win.quick_study(sid)
-    assert len(win.study.session.items) == 5 and not win.study.session.requeue
+    assert len(win.study.session.items) == 12 and not win.study.session.requeue
     win.study.leave()
     dialogs.ShortcutsDialog(win)
 
@@ -367,3 +365,59 @@ def test_dialogs_theme_and_shortcuts(win, app):
     assert win.stack.currentWidget() is win.library
     win.toggle_theme()
     assert not theme.dark
+
+
+def test_session_size_and_skip(win):
+    sid, cs = load_example(win)                  # 12 Karten
+    tab = win.setpage.study_tab
+    assert tab.size.value() == "20"
+    assert "12 Karten in dieser Sitzung: 12 neu. Mehr hat dieses Set nicht." in tab.preview.text()
+    tab.size.buttons["10"].click()
+    assert win.storage.settings["session_size"] == 10
+    assert tab.preview.text().startswith("10 Karten in dieser Sitzung: 10 neu")
+    win.go_library()
+    win.quick_study(sid)                         # Bibliothek nutzt dieselbe Zahl
+    s = win.study
+    assert len(s.session.items) == 10
+    first = s.cur.id
+    key(win, Qt.Key_S)                           # vor dem Aufdecken überspringen
+    assert s.session.skipped == [first] and len(s.session.items) == 9 and s.cur.id != first
+    assert first not in win.storage.load_progress(sid).cards
+    key(win, Qt.Key_Z, Qt.ControlModifier)
+    assert s.cur.id == first and s.session.skipped == []
+    key(win, Qt.Key_Space)
+    assert s.skip_row.isVisible()
+    key(win, Qt.Key_S)                           # auch nach dem Aufdecken
+    assert s.session.skipped == [first]
+    saved = win.storage.load_progress(sid).session
+    assert saved["skipped"] == [first]
+    key(win, Qt.Key_Escape)
+    win.resume_study(sid)                        # Fortsetzen = gleiche Sitzung, Karte bleibt draußen
+    assert all(it["id"] != first for it in win.study.session.items)
+    s = win.study
+    while not s.session.done:
+        if s.kind == "flash":
+            s.reveal(); s.rate(3)
+        else:
+            s.toggle(next(iter(s.correct)))
+            if s.state == "question":
+                s.check()
+            assert not s.skip_row.isVisible()    # nach dem Prüfen kein „Später“
+            s.next_card()
+    assert s.stack.currentIndex() == 1
+    prog = win.storage.load_progress(sid)
+    assert len(prog.cards) == 9 and first not in prog.cards and prog.session is None
+    # nächste Sitzung: die übersprungene Karte ist wieder dabei (fällige zuerst, dann neue)
+    win.open_set(sid)
+    sel = win.setpage.study_tab._selection()
+    assert first in {c.id for c in sel} and len(sel) == 10
+
+
+def test_mc_skip_before_check(win):
+    sid, cs = load_example(win)
+    win.start_study(sid, [cs.cards[3], cs.cards[0]], "mc", "all")
+    s = win.study
+    s.toggle(next(iter(s.correct)))              # Mehrfachauswahl, noch nicht geprüft
+    assert s.state == "question" and s.skip_row.isVisible()
+    s.skip()
+    assert s.cur.id == cs.cards[0].id and s.session.skipped == [cs.cards[3].id]

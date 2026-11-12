@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, 
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QProgressBar)
 
 from ..core.leitner import BOX_LABELS
-from ..core.session import (EXAM_KINDS, MODES, SCOPES, eligible_exam_cards, filter_cards,
-                            select_cards, format_grade, grade_for)
+from ..core.session import (DEFAULT_SESSION_SIZE, EXAM_KINDS, MODES, SCOPES, SESSION_SIZES,
+                            eligible_exam_cards, filter_cards, select_cards, selection_breakdown, format_grade, grade_for)
 from ..core.stats import (chapter_mastery, day_series, format_date, format_duration, hardest,
                           overview)
 from .theme import icon
@@ -206,6 +206,11 @@ class StudyTab(QWidget):
         self.mode_hint = label("", "small", wrap=True)
         cl.addWidget(self.mode_hint)
         cl.addSpacing(6)
+        cl.addWidget(label("KARTEN PRO DURCHLAUF", "caps"))
+        self.size = Segmented({str(n): str(n) for n in SESSION_SIZES})
+        self.size.changed.connect(self._size_changed)
+        cl.addWidget(self.size)
+        cl.addSpacing(6)
         cl.addWidget(label("AUSWAHL", "caps"))
         self.scope = QComboBox()
         for k, v in SCOPES.items():
@@ -225,14 +230,6 @@ class StudyTab(QWidget):
         self.shuffle.toggled.connect(self._changed)
         opts.addWidget(self.shuffle)
         opts.addStretch(1)
-        opts.addWidget(label("Höchstens", "muted"))
-        self.limit = QSpinBox()
-        self.limit.setRange(0, 9999)
-        self.limit.setSpecialValueText("alle")
-        self.limit.setSuffix(" Karten")
-        self.limit.setFixedWidth(130)
-        self.limit.valueChanged.connect(self._changed)
-        opts.addWidget(self.limit)
         cl.addLayout(opts)
         cl.addSpacing(10)
         self.preview = label("", "muted", wrap=True)
@@ -293,6 +290,8 @@ class StudyTab(QWidget):
         idx = self.scope.findData(scope)
         self.scope.setCurrentIndex(max(0, idx))
         self.shuffle.setChecked(bool(st.settings.get("shuffle", True)))
+        size = int(st.settings.get("session_size", DEFAULT_SESSION_SIZE))
+        self.size.setValue(str(size if size in SESSION_SIZES else DEFAULT_SESSION_SIZE))
 
         self.filters.set_data(cs)
 
@@ -320,8 +319,13 @@ class StudyTab(QWidget):
             cs, prog, self.scope.currentData(),
             chapters=self.filters.chapter_filter(),
             tags=self.filters.tag_filter(),
-            new_limit=int(self.win.storage.settings.get("new_per_session", 20)),
-            limit=self.limit.value(), shuffle=self.shuffle.isChecked())
+            count=int(self.size.value()), shuffle=self.shuffle.isChecked())
+
+    def _size_changed(self, value: str):
+        st = self.win.storage
+        st.settings["session_size"] = int(value)
+        st.save_settings()
+        self._changed()
 
     def _changed(self, *_):
         if self._loading or self.page.cs is None:
@@ -340,18 +344,33 @@ class StudyTab(QWidget):
         self.mode_hint.setText(text)
         cards = self._selection()
         n = len(cards)
+        want = int(self.size.value())
         scope = self.scope.currentData()
-        if n:
-            self.preview.setText(f"{n} {'Karte' if n == 1 else 'Karten'} in dieser Sitzung.")
-        elif scope == "due":
-            o = overview(self.page.cs, self.page.prog,
-                         cards=filter_cards(self.page.cs, self.filters.chapter_filter(),
-                                            self.filters.tag_filter()))
-            when = f" Nächste Wiederholung {format_date(o.next_due)}." if o.next_due else ""
-            self.preview.setText(f"Heute ist nichts fällig – stark!{when} "
-                                 "Wähle „Alle Karten“, um trotzdem zu üben.")
+        word = "Karte" if n == 1 else "Karten"
+        if not n:
+            empty = {"weak": "Keine schwachen Karten (Box 1–2) – stark!",
+                     "new": "Keine neuen Karten mehr in diesem Set."}
+            self.preview.setText(empty.get(scope, "Keine Karten passen zu dieser Auswahl."))
         else:
-            self.preview.setText("Keine Karten passen zu dieser Auswahl.")
+            text = f"{n} {word} in dieser Sitzung"
+            if scope == "due":
+                b = selection_breakdown(cards, self.page.prog)
+                parts = []
+                if b["due"]:
+                    parts.append(f"{b['due']} fällig")
+                if b["new"]:
+                    parts.append(f"{b['new']} neu")
+                if b["early"]:
+                    parts.append(f"{b['early']} vorgezogen")
+                text += ": " + " · ".join(parts)
+            text += "."
+            if n < want:
+                filtered = self.filters.chapter_filter() is not None or self.filters.tag_filter() is not None
+                more = {"weak": "Mehr schwache Karten gibt es nicht.",
+                        "new": "Mehr neue Karten gibt es nicht."}
+                text += " " + more.get(scope, "Mehr gibt dein Filter nicht her." if filtered
+                                       else "Mehr hat dieses Set nicht.")
+            self.preview.setText(text)
         self.start_btn.setEnabled(n > 0)
 
     def start(self):

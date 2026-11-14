@@ -245,3 +245,50 @@ def test_side_calm_and_wheel(win):
             f"scale={page.scene.scale} avail={page._avail_width()} top={info}")
     assert body.width() <= page.area.viewport().width(), diag
     assert page.content.width() <= page.area.viewport().width(), diag
+
+
+def test_backup_export_import_roundtrip(win, tmp_path):
+    cs, _ = load_file(EXAMPLE)
+    sid = win.import_cardset(cs, [])
+    enable_pet(win, "otter", "Flitzi")
+    study_all(win, sid)
+    win.storage.settings["session_size"] = 30
+    win.storage.save_settings()
+    tokens = win.pet.tokens
+    prog_before = win.storage.load_progress(sid).to_dict()
+    dest = str(tmp_path / "sicherung")                         # Endung wird ergänzt
+    assert win.export_backup(dest)
+    assert os.path.exists(dest + ".remmy")
+
+    # alles verändern: Set löschen, Tier wechseln, Tokens ausgeben, Pet Mode aus
+    win.delete_set(sid)
+    win.pet.choose_animal("dog")
+    win.pet.buy("dog_basket")
+    win.storage.settings["pet_mode"] = False
+    win.storage.save_settings()
+    win.update_pet_overlays()
+    assert win.storage.list_sets() == [] and win.pet.tokens != tokens
+
+    # Settings-Dialog: Import schließt den Dialog, ohne alte Einstellungen zurückzuschreiben
+    d = dialogs.SettingsDialog(win, win.storage)
+    win.import_backup = (lambda orig: (lambda path=None, confirm=True:
+                                       orig(dest + ".remmy", confirm=False)))(win.import_backup)
+    d._import_backup()
+    assert d.result() == 0
+    assert [i.title for i in win.storage.list_sets()] == [cs.title]
+    assert win.storage.load_progress(sid).to_dict() == prog_before
+    assert win.storage.settings["pet_mode"] and win.storage.settings["session_size"] == 30
+    assert win.pet.animal == "otter" and win.pet.name == "Flitzi" and win.pet.tokens == tokens
+    assert win.stack.currentWidget() is win.library and win.pet_strip.isVisible()
+    assert win.pet_strip.scene.animal == "otter" and win.token_label.text_label.text() == str(tokens)
+    assert win.library.rows and win.library.rows[0].set_id == sid
+    # Vorab-Sicherung des überschriebenen Stands existiert
+    safety = os.path.join(win.storage.root, "Sicherungen")
+    assert len(os.listdir(safety)) == 1
+
+
+def test_backup_import_rejects_garbage(win, tmp_path):
+    bad = tmp_path / "x.remmy"
+    bad.write_text("kein zip", encoding="utf-8")
+    assert not win.import_backup(str(bad), confirm=False)
+    assert not os.path.exists(os.path.join(win.storage.root, "Sicherungen"))

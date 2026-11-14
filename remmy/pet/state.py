@@ -64,6 +64,10 @@ def fits_habitat(item: Item, hid: str) -> str | None:
 class PetState:
     def __init__(self, root: str):
         self.path = os.path.join(root, "pet.json")
+        self.reload()
+
+    def reload(self):
+        """Zustand zurücksetzen und neu aus pet.json lesen (z. B. nach Import einer Sicherung)."""
         self.tokens = 0
         self.earned_total = 0
         self.animal = ""

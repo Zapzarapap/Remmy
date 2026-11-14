@@ -238,14 +238,19 @@ class SettingsDialog(BaseDialog):
         self.lay.addSpacing(6)
         self.lay.addWidget(divider())
         self.lay.addSpacing(4)
-        self.lay.addWidget(label("Daten", "h3"))
-        self.lay.addWidget(label("Sets, Fortschritt und Einstellungen liegen lokal hier:", "muted"))
-        path = label(storage.root, "small", selectable=True)
-        self.lay.addWidget(path)
-        open_btn = button("Ordner öffnen")
+        self.lay.addWidget(label("Daten sichern", "h3"))
+        self.lay.addWidget(label("Eine Sicherung enthält alles: Lernsets, Fortschritt, Prüfungen, Haustier, "
+                                 "Tokens, Gekauftes und Einstellungen. Damit nimmst du deinen Stand auf einen "
+                                 "neuen Rechner mit. Für Updates brauchst du sie nicht – dabei bleiben deine "
+                                 "Daten ohnehin erhalten.", "small", wrap=True))
+        exp = button("Sicherung exportieren …", None, "export")
+        imp = button("Sicherung importieren …", None, "import")
+        exp.clicked.connect(self._export_backup)
+        imp.clicked.connect(self._import_backup)
+        self.lay.addLayout(hbox(exp, imp, None))
+        open_btn = button("Datenordner öffnen", "link", tip=storage.root)
         open_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(storage.root)))
         self.lay.addLayout(hbox(open_btn, None))
-        self.lay.addWidget(label("Zum Sichern oder Umziehen einfach den ganzen Ordner kopieren.", "small"))
         self.lay.addSpacing(6)
         self.lay.addWidget(divider())
         self.lay.addWidget(label(f"Remmy {__version__} · Schrift: Inter (SIL Open Font License)", "small"))
@@ -255,13 +260,32 @@ class SettingsDialog(BaseDialog):
         ok.clicked.connect(self.save)
         self.lay.addLayout(hbox(None, cancel, ok))
 
+    def _export_backup(self):
+        win = self.parent()
+        if win is not None and hasattr(win, "export_backup"):
+            win.export_backup()
+
+    def _import_backup(self):
+        win = self.parent()
+        if win is not None and hasattr(win, "import_backup") and win.import_backup():
+            # Einstellungen kamen aus der Sicherung – den Dialog nicht mehr speichern
+            self.reject()
+
     def _pet_toggled(self, on: bool):
         self.pet_opts.setVisible(on)
         QTimer.singleShot(0, self._fit)
 
     def _fit(self):
-        self.layout().activate()
-        self.resize(self.width(), self.sizeHint().height())
+        lay = self.layout()
+        lay.activate()
+        w = max(self.width(), self.minimumWidth())
+        h = lay.heightForWidth(w) if lay.hasHeightForWidth() else lay.sizeHint().height()
+        self.setMinimumHeight(h)
+        self.resize(w, h)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._fit()
 
     def save(self):
         s = self.storage.settings

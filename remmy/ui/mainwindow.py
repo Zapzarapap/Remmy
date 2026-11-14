@@ -487,6 +487,77 @@ class MainWindow(QMainWindow):
             return
         self.toast(f"Exportiert: {os.path.basename(path)}")
 
+    # ------------------------------------------------------------ Sicherung
+    def export_backup(self, path: str | None = None) -> bool:
+        from ..core.backup import EXTENSION, BackupError, default_name, export_backup
+        if path is None:
+            path, _ = QFileDialog.getSaveFileName(self, "Sicherung exportieren",
+                                                  os.path.join(self._documents_dir(), default_name()),
+                                                  f"Remmy-Sicherung (*{EXTENSION})")
+            if not path:
+                return False
+        if not path.lower().endswith(EXTENSION):
+            path += EXTENSION
+        try:
+            info = export_backup(self.storage.root, path)
+        except BackupError as e:
+            self.notice("Export fehlgeschlagen", str(e))
+            return False
+        self.toast(f"Gesichert: {info.sets} Sets · {os.path.basename(path)}")
+        return True
+
+    def import_backup(self, path: str | None = None, confirm: bool = True) -> bool:
+        from ..core.backup import EXTENSION, BackupError, import_backup, read_backup
+        from ..pet.catalog import ANIMAL_NAMES
+        if path is None:
+            path, _ = QFileDialog.getOpenFileName(self, "Sicherung importieren", self._documents_dir(),
+                                                  f"Remmy-Sicherung (*{EXTENSION});;Alle Dateien (*)")
+            if not path:
+                return False
+        try:
+            info = read_backup(path)
+        except BackupError as e:
+            self.notice("Import nicht möglich", str(e))
+            return False
+        if self.stack.currentWidget() is self.exam and self.exam.running:
+            self.toast("Bitte erst die Prüfung beenden")
+            return False
+        lines = [f"Erstellt: {info.created_text()}" + (f" (Remmy {info.app_version})" if info.app_version else ""),
+                 f"{info.sets} {'Lernset' if info.sets == 1 else 'Lernsets'} mit {info.cards} Karten"]
+        if info.animal:
+            name = f" „{info.pet_name}“" if info.pet_name else ""
+            lines.append(f"Haustier: {ANIMAL_NAMES.get(info.animal, info.animal)}{name} · {info.tokens} Tokens")
+        elif info.tokens:
+            lines.append(f"{info.tokens} Tokens")
+        text = ("\n".join(lines) + "\n\nDein aktueller Stand wird dabei vollständig ersetzt. "
+                "Vorher legt Remmy automatisch eine Sicherung davon an (Ordner „Sicherungen“).")
+        if confirm and not self.confirm("Sicherung importieren?", text, "Importieren"):
+            return False
+        # laufende Sitzung speichern/verlassen, bevor die Daten ausgetauscht werden
+        if self.stack.currentWidget() is self.editor:
+            self.editor.dirty = False
+        self.stack.setCurrentWidget(self.library)
+        try:
+            import_backup(self.storage.root, path)
+        except (BackupError, OSError) as e:
+            self.notice("Import fehlgeschlagen", f"{e}\n\nDein bisheriger Stand ist unverändert bzw. liegt "
+                                                 "im Ordner „Sicherungen“.")
+            self.reload_all_data()
+            return False
+        self.reload_all_data()
+        self.toast(f"Sicherung importiert · {info.sets} Sets" + (f" · {self.pet.name} ist da" if self.pet.has_pet else ""))
+        return True
+
+    def reload_all_data(self):
+        self.storage.reload()
+        self.pet.reload()
+        self.setpage.set_id = ""
+        apply_theme(QApplication.instance(), self.storage.settings.get("theme", "system"))
+        self.pet_strip.refresh()
+        self.go_library(force=True)
+        self.pet_changed()
+        refresh_icons(self)
+
     # ------------------------------------------------------------- Verwalten
     def reset_progress(self, set_id: str):
         cs = self.storage.load_set(set_id)

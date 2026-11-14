@@ -114,10 +114,19 @@ die Karte und das Feld. Ein vollständiges Beispiel liegt in [examples/beispiel.
 Wird ein Set mit gleichem Titel erneut importiert, fragt Remmy: **Ergänzen**, **Ersetzen** oder
 **Als neues Set**. Der Lernfortschritt gleicher Fragen bleibt dabei erhalten.
 
-## Wo liegen meine Daten?
+## Wo liegen meine Daten? Sicherung & Umzug
 
-Unter `%APPDATA%\Remmy` (in der App: Einstellungen → *Ordner öffnen*). Sets, Fortschritt und
-Einstellungen sind einfache JSON-Dateien; zum Sichern oder Umziehen den Ordner kopieren.
+Unter `%APPDATA%\Remmy`, getrennt vom Programm. **Updates und Neuinstallationen behalten alles** –
+auch beim Deinstallieren bleiben die Daten liegen.
+
+Für einen neuen Rechner oder als Absicherung: **Einstellungen → Daten sichern**
+
+- **Sicherung exportieren …** speichert alles in eine Datei (`Remmy-Sicherung_JJJJ-MM-TT.remmy`):
+  Lernsets, Fortschritt, Prüfungen, Haustier, Tokens, Gekauftes und Einstellungen.
+- **Sicherung importieren …** zeigt vorher, was drin ist, und ersetzt dann den aktuellen Stand.
+  Der bisherige Stand wird davor automatisch im Datenordner unter `Sicherungen` abgelegt.
+
+Neuere Remmy-Versionen lesen auch ältere Sicherungen.
 
 ## Selbst bauen / entwickeln
 
@@ -126,7 +135,7 @@ pip install -r requirements-dev.txt
 python run_remmy.py                 # starten
 python -m pytest -q tests           # Tests
 python -m PyInstaller Remmy.spec    # dist/Remmy/Remmy.exe
-iscc /DAppVersion=1.2.1 installer\remmy.iss   # dist/Remmy-Setup.exe (Inno Setup 6)
+iscc /DAppVersion=1.3.0 installer\remmy.iss   # dist/Remmy-Setup.exe (Inno Setup 6)
 ```
 
 Python 3.13, PySide6 (Qt 6). Schrift: [Inter](https://rsms.me/inter/) (SIL Open Font License).

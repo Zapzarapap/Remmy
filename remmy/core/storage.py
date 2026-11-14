@@ -171,6 +171,11 @@ class Storage:
                     s[k] = v
         return s
 
+    def reload(self) -> None:
+        """Alles neu von der Platte lesen (nach Import einer Sicherung)."""
+        self.settings = self._load_settings()
+        self._set_cache.clear()
+
     def save_settings(self) -> None:
         _atomic_write(os.path.join(self.root, "settings.json"), self.settings)
 

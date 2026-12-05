@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Remmy">
+<meta name="theme-color" content="#5654D4">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Remmy</title>
+<style>
+:root{--bg:#F5F6F8;--surface:#fff;--surface2:#EFF1F4;--border:#E2E5EA;--text:#1A1D23;--muted:#687080;--accent:#5654D4;--soft:#ECECFB;--on:#fff;--ok:#178A45;--oks:#E6F5EC;--warn:#B76A06;--warns:#FCF1E1;--bad:#C33;--bads:#FBEAEA}
+@media (prefers-color-scheme:dark){:root{--bg:#121419;--surface:#1A1D24;--surface2:#232731;--border:#2B303B;--text:#E7E9EE;--muted:#9AA1AE;--accent:#8A89F5;--soft:#272848;--on:#14152A;--ok:#52D088;--oks:#16301F;--warn:#F2B84B;--warns:#36290F;--bad:#F27B7B;--bads:#3A1C1E}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+#app{max-width:600px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 16px 0}
+header{display:flex;align-items:center;gap:8px;min-height:60px}
+h1{font-size:22px;margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+h2{font-size:13px;color:var(--muted);margin:20px 0 8px;font-weight:600}
+main{flex:1;padding-bottom:20px}
+footer{position:sticky;bottom:0;background:var(--bg);padding:10px 0 calc(12px + env(safe-area-inset-bottom));display:grid;gap:8px}
+button,.btn{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;min-height:48px;padding:10px 14px;cursor:pointer;text-align:center}
+button:disabled{opacity:.4;cursor:default}
+.pri{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+.icon{min-width:44px;min-height:44px;padding:6px;font-size:20px}
+.danger{color:var(--bad)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:10px}
+button.card{display:block;width:100%;text-align:left}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.muted{color:var(--muted);font-size:14px}
+.bar{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:6px 12px;border-radius:20px;font-size:14px}
+.chips button.on{background:var(--soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats div{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px;text-align:center;font-size:13px;color:var(--muted)}
+.stats b{display:block;font-size:22px;color:var(--text)}
+textarea,input[type=text]{font:inherit;font-size:16px;width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:12px}
+textarea{min-height:180px;resize:vertical}
+.q{font-size:20px;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+.txt{white-space:pre-wrap;overflow-wrap:anywhere}
+.opt{display:block;width:100%;text-align:left;margin-bottom:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.opt.sel{border-color:var(--accent);background:var(--soft)}
+.opt.ok{border-color:var(--ok);background:var(--oks);opacity:1}
+.opt.bad{border-color:var(--bad);background:var(--bads);opacity:1}
+.r1{background:var(--bads);color:var(--bad)}.r2{background:var(--warns);color:var(--warn)}.r3{background:var(--oks);color:var(--ok)}
+.rate button{border-color:transparent;font-weight:600;font-size:14px;padding:10px 4px;min-height:56px}
+.msg{border-radius:12px;padding:12px;margin:10px 0;background:var(--bads);color:var(--bad);white-space:pre-wrap;font-size:14px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<input type="file" id="file" hidden multiple>
+<script>
+"use strict";
+const PROMPT = "Erstelle ein Lernset mit 30 Lernkarten zum Thema: [THEMA HIER EINTRAGEN]\n\nSchwierigkeit: Mittel – Verständnis und Zusammenhänge.\nSprache aller Inhalte: Deutsch.\nGib JEDER Karte Multiple-Choice-Optionen (\"wrong\").\nDecke das Thema möglichst vollständig ab, von Grundlagen bis zu den wichtigsten Details, und formuliere jede Karte so, dass sie für sich allein verständlich ist.\n\nFORMAT – halte dich exakt daran:\n• Gib NUR gültiges JSON in EINEM Codeblock aus (```json … ```), ohne Text davor oder danach.\n• Oberste Ebene: \"remmy\": 1, \"title\", \"description\" (1 Satz), \"cards\" (Liste).\n• Jede Karte hat:\n  – \"question\": die Frage (eindeutig, ohne Antwort-Hinweis).\n  – \"answer\": die Antwort für die Karteikarte (knapp, max. 2 Sätze).\n  – \"explanation\": 1–2 Sätze, WARUM die Antwort stimmt (Merkhilfe, Zusammenhang).\n  – \"chapter\": Kapitel/Unterthema, damit man gezielt üben kann (3–8 Kapitel insgesamt).\n  – \"tags\": 1–3 kurze Schlagworte (optional).\n  – \"wrong\": 3 falsche, aber plausible Multiple-Choice-Optionen (siehe unten).\n  – \"correct\": die richtige(n) MC-Option(en) als kurze Liste – nötig, wenn \"answer\" für eine\n    MC-Option zu lang ist oder wenn mehrere Optionen richtig sind (max. 7 Optionen gesamt).\n• Multiple-Choice-Regeln:\n  – Falsche Optionen sind plausibel, fachlich eindeutig falsch und ähnlich lang wie die richtige.\n  – Keine Optionen wie „Alle genannten“, „Keine der Antworten“ oder offensichtliche Witzantworten.\n  – Eine falsche Option darf nie wörtlich einer richtigen entsprechen.\n  – Bei ca. 15 % der Karten mehrere richtige Optionen (in \"correct\" auflisten).\n• Verwende INNERHALB der Texte keine geraden Anführungszeichen (\"), sondern „…“ oder '…' –\n  sonst wird das JSON ungültig.\n• Keine doppelten Fragen, kein Markdown innerhalb der Texte, Zeilenumbrüche nur als \\n.\n\nFalls du nicht alle Karten in einer Antwort schaffst: Gib so viele vollständige Karten wie möglich als gültiges JSON aus und schreibe danach nichts weiter – ich frage dann nach dem Rest (gleicher Titel, nur neue Karten).\n\nBEISPIEL für das Format (Inhalt nur zur Veranschaulichung):\n```json\n{\n  \"remmy\": 1,\n  \"title\": \"Lagerlogistik – Grundlagen\",\n  \"description\": \"Lagerprinzipien, Kennzahlen und Kommissionierung\",\n  \"cards\": [\n    {\n      \"chapter\": \"Lagerprinzipien\",\n      \"tags\": [\"Grundlagen\"],\n      \"question\": \"Welches Entnahmeprinzip eignet sich für verderbliche Ware?\",\n      \"answer\": \"FIFO (First In – First Out): Die zuerst eingelagerte Ware wird zuerst entnommen.\",\n      \"correct\": [\"FIFO\"],\n      \"wrong\": [\"LIFO\", \"HIFO\", \"Festplatzlagerung\"],\n      \"explanation\": \"Ältere Ware verlässt das Lager zuerst, dadurch läuft nichts ab.\"\n    },\n    {\n      \"chapter\": \"Kennzahlen\",\n      \"tags\": [\"Kennzahlen\", \"Formel\"],\n      \"question\": \"Welche Größen gehen in die Lagerumschlagshäufigkeit ein?\",\n      \"answer\": \"Verbrauch (bzw. Wareneinsatz) einer Periode geteilt durch den durchschnittlichen Lagerbestand.\",\n      \"correct\": [\"Verbrauch pro Periode\", \"Durchschnittlicher Lagerbestand\"],\n      \"wrong\": [\"Lieferzeit\", \"Sicherheitsbestand\", \"Meldebestand\"],\n      \"explanation\": \"Umschlagshäufigkeit = Verbrauch / Ø Lagerbestand – je höher, desto kürzer liegt Ware.\"\n    },\n    {\n      \"chapter\": \"Kommissionierung\",\n      \"question\": \"Was versteht man unter dem Prinzip „Ware zum Mann“?\",\n      \"answer\": \"Die Ware wird automatisch zum feststehenden Kommissionierer gebracht, statt dass er zum Lagerplatz läuft.\",\n      \"explanation\": \"Spart Wegezeiten, typisch in automatisierten Kleinteilelagern (AKL).\"\n    }\n  ]\n}\n```";
+const KEY = "remmy-web-v1";
+const INTERVAL = {1:0,2:1,3:3,4:7,5:21};
+
+/* ---------- Speicher ---------- */
+let db = {sets:[], size:20, mode:"flash", scope:"due"};
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.sets)) db = Object.assign(db, s); } catch(e) {}
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch(e) { alert("Speichern fehlgeschlagen (Speicher voll oder gesperrt). Bitte jetzt eine Sicherung exportieren."); }
+}
+
+/* ---------- Hilfen ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const day = (add=0) => { const d = new Date(); d.setDate(d.getDate()+add); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const shuffle = a => { for (let i=a.length-1;i>0;i--){ const j=Math.random()*(i+1)|0; [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const fold = s => s.normalize("NFKC").toLowerCase().replace(/ß/g,"ss").replace(/\s+/g," ").trim();
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function sha1(str){
+  const b = new TextEncoder().encode(str), n = ((b.length+8)>>6)+1, w = new Uint32Array(n*16);
+  b.forEach((v,i)=> w[i>>2] |= v << (24-(i%4)*8));
+  w[b.length>>2] |= 0x80 << (24-(b.length%4)*8); w[n*16-1] = b.length*8;
+  let H = [0x67452301,0xEFCDAB89,0x98BADCFE,0x10325476,0xC3D2E1F0];
+  const rot=(x,s)=>(x<<s)|(x>>>(32-s)), x = new Int32Array(80);
+  for (let o=0;o<w.length;o+=16){
+    let [a,bb,c,d,e] = H;
+    for (let i=0;i<80;i++){
+      x[i] = i<16 ? w[o+i] : rot(x[i-3]^x[i-8]^x[i-14]^x[i-16],1);
+      const f = i<20 ? (bb&c)|(~bb&d) : i<40 ? bb^c^d : i<60 ? (bb&c)|(bb&d)|(c&d) : bb^c^d;
+      const k = [0x5A827999,0x6ED9EBA1,0x8F1BBCDC,0xCA62C1D6][i/20|0];
+      const t = (rot(a,5)+f+e+k+x[i])|0; e=d; d=c; c=rot(bb,30); bb=a; a=t;
+    }
+    H = [a,bb,c,d,e].map((v,i)=>(H[i]+v)|0);
+  }
+  return H.map(v=>(v>>>0).toString(16).padStart(8,"0")).join("");
+}
+
+/* ---------- Import ---------- */
+const ALIAS = {titel:"title",name:"title",beschreibung:"description",karten:"cards",fragen:"cards",questions:"cards",items:"cards",frage:"question",q:"question",front:"question",vorderseite:"question",antwort:"answer",a:"answer",back:"answer","rückseite":"answer",rueckseite:"answer",richtig:"correct",richtige:"correct",correct_answers:"correct",right:"correct",falsch:"wrong",falsche:"wrong",distractors:"wrong",incorrect:"wrong",wrong_answers:"wrong",ablenker:"wrong","erklärung":"explanation",erklaerung:"explanation",explain:"explanation","begründung":"explanation",begruendung:"explanation",kapitel:"chapter",section:"chapter",abschnitt:"chapter",thema:"chapter",tag:"tags",schlagworte:"tags",stichworte:"tags"};
+function normKeys(o){ const r={}; for (const [k,v] of Object.entries(o)){ let n=k.trim().toLowerCase(); n=Object.hasOwn(ALIAS,n)?ALIAS[n]:n; if(!Object.hasOwn(r,n)) r[n]=v; } return r; }
+const str = v => (typeof v==="string"||typeof v==="number") ? String(v).replace(/\r\n?/g,"\n").trim() : "";
+const list = v => [...new Set((Array.isArray(v)?v:[v]).map(str).filter(Boolean))];
+function stripCommas(t){ return t.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (m,s)=>s||""); }
+
+function makeSet(data, fallback){
+  if (Array.isArray(data)) data = {cards:data};
+  if (!data || typeof data!=="object") throw Error("Erwartet wird ein Objekt mit „title“ und „cards“.");
+  data = normKeys(data);
+  if (!Array.isArray(data.cards) || !data.cards.length) throw Error("Es fehlt die Kartenliste „cards“.");
+  const used = new Set(), errors = [];
+  const cards = data.cards.map((raw,i)=>{
+    if (!raw || typeof raw!=="object") { errors.push(`Karte ${i+1}: muss ein Objekt sein.`); return null; }
+    const c = normKeys(raw);
+    const q = str(c.question), a = str(c.answer);
+    let correct = list(c.correct), wrong = list(c.wrong);
+    if (Array.isArray(c.options) && !wrong.length){
+      const opts = list(c.options), idx = Array.isArray(c.correct)?c.correct:[c.correct];
+      if (idx.every(Number.isInteger)) correct = idx.map(n=>opts[n]).filter(Boolean);
+      if (!correct.length && opts.includes(a)) correct = [a];
+      if (correct.length) wrong = opts.filter(o=>!correct.includes(o));
+    }
+    if (!q) errors.push(`Karte ${i+1}: „question“ fehlt.`);
+    if (!a && !correct.length) errors.push(`Karte ${i+1}: „answer“ fehlt.`);
+    const right = (correct.length?correct:[a]).map(fold);
+    if (wrong.some(w=>right.includes(fold(w)))) errors.push(`Karte ${i+1}: eine Option ist zugleich richtig und falsch.`);
+    if (wrong.length && right.length>7) errors.push(`Karte ${i+1}: zu viele richtige Optionen (max. 7).`);
+    wrong = wrong.slice(0, Math.max(0, 8-right.length));
+    const base = str(c.id) || "c"+sha1(fold(q)).slice(0,10);
+    let id = base, n = 2; while (used.has(id)) id = `${base}-${n++}`; used.add(id);
+    const tags = typeof c.tags==="string" ? c.tags.split(/[,;]/) : c.tags;
+    return {id, question:q, answer:a, correct, wrong, explanation:str(c.explanation), chapter:str(c.chapter), tags:list(tags).map(t=>t.replace(/^#/,""))};
+  });
+  if (errors.length) throw Error(errors.slice(0,8).join("\n") + (errors.length>8?`\n… und ${errors.length-8} weitere.`:""));
+  return {title:str(data.title)||fallback||"Unbenanntes Set", description:str(data.description), cards};
+}
+
+/* JSON (auch mit KI-Text drumherum) oder eine Karte pro Zeile: Frage ; Antwort */
+function parseText(text, fallback){
+  let t = text.replace(/^\uFEFF/,"").trim();
+  if (!t) throw Error("Da ist noch kein Text.");
+  const block = t.match(/```(?:json)?\s*\n([\s\S]*?)```/i);
+  if (block && /^\s*[\[{]/.test(block[1])) t = block[1].trim();
+  const looksJson = /^[\[{]/.test(t) || /[{]\s*"[^"]+"\s*:/.test(t);
+  if (looksJson){
+    const start = t.search(/[\[{]/), end = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+    const raw = t.slice(start, end+1);
+    let data;
+    try { data = JSON.parse(raw); }
+    catch(e) { try { data = JSON.parse(stripCommas(raw)); }
+      catch(e2) { throw Error("Das JSON ist fehlerhaft oder abgeschnitten.\nHäufige Ursache: gerade Anführungszeichen im Text.\n\n"+e2.message); } }
+    return makeSet(data, fallback);
+  }
+  const cards = [], bad = [];
+  t.split(/\r?\n/).forEach((line,i)=>{
+    if (!line.trim()) return;
+    const m = line.match(/^(.*?)(?:\t|;|::)(.*)$/);
+    if (m && m[1].trim() && m[2].trim()) cards.push({question:m[1].trim(), answer:m[2].trim()});
+    else bad.push(i+1);
+  });
+  if (bad.length || !cards.length) throw Error(`Nicht erkannt (Zeile ${bad.slice(0,8).join(", ")}).\nErlaubt: Remmy-JSON oder pro Zeile „Frage ; Antwort“.`);
+  return makeSet({cards}, fallback);
+}
+
+function addSet(incoming){
+  const old = db.sets.find(s=>fold(s.title)===fold(incoming.title));
+  if (old && confirm(`„${old.title}“ gibt es schon.\n\nOK = Karten ergänzen/aktualisieren (Fortschritt bleibt)\nAbbrechen = als neues Set anlegen`)){
+    for (const c of incoming.cards){ const i = old.cards.findIndex(o=>o.id===c.id); if (i<0) old.cards.push(c); else old.cards[i]=c; }
+    old.session = null; return old;
+  }
+  const s = Object.assign({key:uid(), progress:{}, session:null}, incoming);
+  if (old) s.title += " (2)";
+  db.sets.push(s); return s;
+}
+
+/* ZIP-Leser für .remmy-Sicherungen aus der Windows-App */
+async function unzip(buf){
+  const v = new DataView(buf), out = {};
+  let e = buf.byteLength-22; while (e>=0 && v.getUint32(e,true)!==0x06054b50) e--;
+  if (e<0) throw Error("Keine gültige Sicherungsdatei.");
+  let p = v.getUint32(e+16,true);
+  for (let i=0, n=v.getUint16(e+10,true); i<n; i++){
+    const method=v.getUint16(p+10,true), size=v.getUint32(p+20,true), nl=v.getUint16(p+28,true), off=v.getUint32(p+42,true);
+    const name = new TextDecoder().decode(new Uint8Array(buf,p+46,nl));
+    const start = off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true);
+    let blob = new Blob([new Uint8Array(buf,start,size)]);
+    if (method===8) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob();
+    out[name] = await blob.text();
+    p += 46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+  }
+  return out;
+}
+const cleanProgress = o => { const r={}; for (const [k,p] of Object.entries(o||{})) r[k]={box:Math.min(5,Math.max(0,p.box|0)), due:str(p.due)}; return r; };
+
+async function importFiles(files){
+  const done = [], errors = [];
+  for (const f of files){
+    try {
+      const buf = await f.arrayBuffer(), head = new Uint8Array(buf,0,Math.min(2,buf.byteLength));
+      if (head[0]===0x50 && head[1]===0x4B){
+        const z = await unzip(buf);
+        if (!z["manifest.json"] || JSON.parse(z["manifest.json"]).format!=="remmy-backup") throw Error("Keine Remmy-Sicherung.");
+        for (const name of Object.keys(z).filter(n=>/^sets\/.+\.json$/.test(n))){
+          const s = addSet(makeSet(JSON.parse(z[name]), "Set"));
+          const pr = z[name.replace(/^sets/,"progress")];
+          if (pr) Object.assign(s.progress, cleanProgress(JSON.parse(pr).cards));
+          done.push(s);
+        }
+        continue;
+      }
+      let text;
+      try { text = new TextDecoder("utf-8",{fatal:true}).decode(buf); } catch(e) { text = new TextDecoder("windows-1252").decode(buf); }
+      let whole = null; try { whole = JSON.parse(text); } catch(e) {}
+      if (whole && whole.format==="remmy-web"){ restore(whole); done.push(...db.sets); continue; }
+      done.push(addSet(parseText(text, f.name.replace(/\.\w+$/,""))));
+    } catch(e) { errors.push(`${f.name}: ${e.message}`); }
+  }
+  save();
+  if (errors.length) return go("import", {error:errors.join("\n\n")});
+  if (done.length===1) go("set",{key:done[0].key}); else go("home");
+}
+function restore(data){
+  for (const raw of data.sets){
+    const s = Object.assign(makeSet(raw,"Set"), {key:str(raw.key)||uid(), progress:cleanProgress(raw.progress), session:null});
+    const i = db.sets.findIndex(o=>o.key===s.key);
+    if (i<0) db.sets.push(s); else db.sets[i]=s;
+  }
+}
+async function exportAll(){
+  const name = `Remmy-Web-Sicherung_${day()}.json`;
+  const file = new File([JSON.stringify({format:"remmy-web", sets:db.sets})], name, {type:"application/json"});
+  if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({files:[file]})){
+    try { await navigator.share({files:[file]}); return; } catch(e) { if (e.name==="AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click();
+}
+
+/* ---------- Lernen ---------- */
+const boxOf = (s,c) => (s.progress[c.id]||{}).box || 0;
+const isDue = (s,c) => boxOf(s,c)>0 && (s.progress[c.id].due||"") <= day();
+function pool(s, chapters){ return chapters.size ? s.cards.filter(c=>chapters.has(c.chapter)) : s.cards; }
+function select(s, scope, size, chapters){
+  const p = pool(s,chapters), weakest = (a,b)=> boxOf(s,a)-boxOf(s,b) || (s.progress[a.id]?.due||"").localeCompare(s.progress[b.id]?.due||"");
+  let r;
+  if (scope==="weak") r = p.filter(c=>[1,2].includes(boxOf(s,c))).sort(weakest);
+  else if (scope==="new") r = p.filter(c=>!boxOf(s,c));
+  else if (scope==="all") r = shuffle([...p]);
+  else r = [...p.filter(c=>isDue(s,c)).sort(weakest), ...p.filter(c=>!boxOf(s,c)),
+            ...p.filter(c=>boxOf(s,c)&&!isDue(s,c)).sort((a,b)=>s.progress[a.id].due.localeCompare(s.progress[b.id].due))];
+  return shuffle(r.slice(0,size));
+}
+function start(s, cards){
+  const items = cards.map(c=>{
+    const mc = c.wrong.length>0 && (db.mode==="mc" || (db.mode==="mixed" && Math.random()<.5));
+    return {id:c.id, mc};
+  });
+  s.session = {items, pos:0, first:{}, again:{}};
+  undo = null; save(); go("study",{key:s.key});
+}
+let undo = null;
+function rate(s, r){
+  const se = s.session, it = se.items[se.pos];
+  undo = {key:s.key, session:JSON.stringify(se), id:it.id, prog:s.progress[it.id] && {...s.progress[it.id]}};
+  if (!(it.id in se.first)){
+    se.first[it.id] = r;
+    const old = boxOf(s,{id:it.id});
+    const box = r===1 ? 1 : r===2 ? Math.max(1,old) : Math.min(5, Math.max(1,old)+1);
+    s.progress[it.id] = {box, due:day(INTERVAL[box])};
+  }
+  if (r===1 && (se.again[it.id]||0)<2){
+    se.again[it.id] = (se.again[it.id]||0)+1;
+    se.items.splice(Math.min(se.items.length, se.pos+5), 0, {...it});
+  }
+  se.pos++; save(); go("study",{key:s.key});
+}
+function undoLast(s){
+  if (!undo || undo.key!==s.key) return;
+  s.session = JSON.parse(undo.session);
+  if (undo.prog) s.progress[undo.id]=undo.prog; else delete s.progress[undo.id];
+  undo = null; save(); go("study",{key:s.key});
+}
+function skip(s){
+  const se = s.session, id = se.items[se.pos].id;
+  se.items = se.items.filter((it,i)=> i<se.pos || it.id!==id);
+  undo = null; save(); go("study",{key:s.key});
+}
+
+/* ---------- Ansichten ---------- */
+let view = "home", state = {}, keys = {};
+function screen(title, body, foot="", back=null, right=""){
+  $("#app").innerHTML = `<header>${back?'<button class="icon" id="back" aria-label="Zurück">‹</button>':""}<h1>${esc(title)}</h1>${right}</header><main>${body}</main>${foot?`<footer>${foot}</footer>`:""}`;
+  if (back) $("#back").onclick = back;
+}
+const on = (sel, fn) => document.querySelectorAll(sel).forEach(el=> el.onclick = () => fn(el));
+function go(v, st={}){ const same = v===view; view=v; state=st; keys={}; VIEWS[v](st); if(!same || v==="study") scrollTo(0,0); }
+
+const VIEWS = {
+  home(){
+    const rows = [...db.sets].sort((a,b)=>a.title.localeCompare(b.title,"de")).map(s=>{
+      const due = s.cards.filter(c=>isDue(s,c)).length, m = s.cards.reduce((n,c)=>n+boxOf(s,c),0)/(5*s.cards.length);
+      return `<button class="card" data-key="${esc(s.key)}"><b>${esc(s.title)}</b><div class="muted">${s.cards.length} ${s.cards.length===1?"Karte":"Karten"}${due?` · ${due} fällig`:""}${s.session?" · pausiert":""}</div><div class="bar"><i style="width:${m*100}%"></i></div></button>`;
+    }).join("");
+    screen("Remmy", rows || `<div class="card"><b>Noch keine Lernsets</b><p class="muted">Tippe auf „Importieren“ oder probiere das Beispiel aus.</p><button id="demo">Beispiel laden</button></div>`,
+      `<button class="pri" id="imp">+ Importieren</button><div class="row"><button id="prompt">KI-Prompt</button><button id="backup">Sicherung</button></div>`);
+    on("[data-key]", el=>go("set",{key:el.dataset.key}));
+    on("#imp", ()=>go("import")); on("#prompt", ()=>go("prompt")); on("#backup", ()=>go("backup"));
+    on("#demo", ()=>{ addSet(makeSet({title:"Beispiel: Lagerlogistik",cards:[
+      {question:"Welches Entnahmeprinzip eignet sich für verderbliche Ware?",answer:"FIFO",wrong:["LIFO","HIFO","Festplatzlagerung"],explanation:"Ältere Ware verlässt das Lager zuerst.",chapter:"Lagerprinzipien"},
+      {question:"Was bedeutet „Ware zum Mann“?",answer:"Die Ware wird automatisch zum Kommissionierer gebracht.",chapter:"Kommissionierung"},
+      {question:"Wie berechnet man die Umschlagshäufigkeit?",answer:"Verbrauch / durchschnittlicher Lagerbestand",chapter:"Kennzahlen"}]})); save(); go("home"); });
+  },
+  import({error="", text="", title=""}={}){
+    screen("Importieren", `<button class="pri" id="pick" style="width:100%">Datei auswählen</button>
+      <p class="muted">.json, .csv, .txt oder eine .remmy-Sicherung vom PC</p>
+      <h2>Oder Text einfügen</h2>
+      <textarea id="text" placeholder="KI-Antwort (JSON) einfügen&#10;&#10;oder pro Zeile:&#10;Frage ; Antwort">${esc(text)}</textarea>
+      <h2>Name (nur nötig ohne Titel im Text)</h2><input type="text" id="title" value="${esc(title)}">
+      ${error?`<div class="msg" role="alert">${esc(error)}</div>`:""}`,
+      `<button class="pri" id="ok">Text importieren</button>`, ()=>go("home"));
+    on("#pick", ()=>$("#file").click());
+    on("#ok", ()=>{ const text=$("#text").value, title=$("#title").value.trim();
+      try { const s = addSet(parseText(text, title)); save(); go("set",{key:s.key}); }
+      catch(e) { go("import",{error:e.message, text, title}); } });
+  },
+  prompt(){
+    screen("KI-Prompt", `<p class="muted">Thema eintragen, kopieren, in Claude o. Ä. einfügen. Die Antwort dann unter „Importieren“ einfügen.</p>
+      <h2>Thema</h2><input type="text" id="topic"><h2>Anzahl Karten</h2><input type="text" id="n" inputmode="numeric" value="30">`,
+      `<button class="pri" id="copy">Prompt kopieren</button>`, ()=>go("home"));
+    on("#copy", async el=>{
+      const text = PROMPT.replace("[THEMA HIER EINTRAGEN]", ()=>$("#topic").value.trim()||"[THEMA]").replace("mit 30 Lernkarten", `mit ${parseInt($("#n").value)||30} Lernkarten`);
+      try { await navigator.clipboard.writeText(text); el.textContent="Kopiert ✓"; }
+      catch(e) { document.querySelector("main").insertAdjacentHTML("beforeend", `<h2>Bitte von Hand kopieren</h2><textarea readonly>${esc(text)}</textarea>`); }
+    });
+  },
+  backup(){
+    screen("Sicherung", `<div class="card">Alles liegt nur in diesem Browser. Exportiere ab und zu eine Sicherung. Damit kannst du den Stand auch zwischen Handy und PC übertragen.</div>
+      <p class="muted">Beim Einlesen werden Sets mit gleicher Herkunft durch den Stand aus der Datei ersetzt.</p>`,
+      `<button class="pri" id="exp" ${db.sets.length?"":"disabled"}>Sicherung exportieren</button><button id="load">Sicherung einlesen</button>`, ()=>go("home"));
+    on("#exp", exportAll); on("#load", ()=>$("#file").click());
+  },
+  set({key, chapters=new Set()}){
+    const s = db.sets.find(x=>x.key===key); if (!s) return go("home");
+    const all = [...new Set(s.cards.map(c=>c.chapter).filter(Boolean))];
+    const count = select(s, db.scope, db.size, chapters).length;
+    const chips = (name, opts, cur) => `<div class="chips">${opts.map(([v,l])=>`<button data-${name}="${esc(v)}" class="${v==cur?"on":""}" aria-pressed="${v==cur}">${esc(l)}</button>`).join("")}</div>`;
+    const hasMc = s.cards.some(c=>c.wrong.length);
+    screen(s.title, `<div class="stats"><div><b>${s.cards.filter(c=>isDue(s,c)).length}</b>fällig</div><div><b>${s.cards.filter(c=>!boxOf(s,c)).length}</b>neu</div><div><b>${s.cards.filter(c=>boxOf(s,c)>=4).length}</b>sicher</div></div>
+      ${hasMc?`<h2>Modus</h2>${chips("mode",[["flash","Karteikarten"],["mc","Multiple Choice"],["mixed","Gemischt"]],db.mode)}`:""}
+      <h2>Auswahl</h2>${chips("scope",[["due","Fällige zuerst"],["weak","Schwache"],["new","Neue"],["all","Zufällig"]],db.scope)}
+      <h2>Karten pro Durchlauf</h2>${chips("size",[10,20,30,50,100].map(n=>[n,n]),db.size)}
+      ${all.length?`<h2>Kapitel (ohne Auswahl = alle)</h2><div class="chips">${all.map((c,i)=>`<button data-ch="${i}" class="${chapters.has(c)?"on":""}">${esc(c)}</button>`).join("")}</div>`:""}
+      <h2>Set verwalten</h2><div class="row"><button id="reset">Fortschritt zurücksetzen</button><button id="del" class="danger">Löschen</button></div>`,
+      `${s.session?`<button class="pri" id="resume">Fortsetzen</button>`:""}<button class="${s.session?"":"pri"}" id="go" ${count?"":"disabled"}>${count?`${count} ${count===1?"Karte":"Karten"} lernen`:"Keine passenden Karten"}</button>`,
+      ()=>go("home"));
+    const re = ()=>{ save(); const y=scrollY; go("set",{key,chapters}); scrollTo(0,y); };
+    on("[data-mode]", el=>{db.mode=el.dataset.mode; re();});
+    on("[data-scope]", el=>{db.scope=el.dataset.scope; re();});
+    on("[data-size]", el=>{db.size=+el.dataset.size; re();});
+    on("[data-ch]", el=>{const c=all[el.dataset.ch]; chapters.has(c)?chapters.delete(c):chapters.add(c); re();});
+    on("#go", ()=>start(s, select(s, db.scope, db.size, chapters)));
+    on("#resume", ()=>go("study",{key}));
+    on("#reset", ()=>{ if(confirm("Lernfortschritt dieses Sets wirklich zurücksetzen?")){ s.progress={}; s.session=null; re(); } });
+    on("#del", ()=>{ if(confirm(`„${s.title}“ samt Fortschritt löschen?`)){ db.sets=db.sets.filter(x=>x!==s); save(); go("home"); } });
+  },
+  study({key}){
+    const s = db.sets.find(x=>x.key===key), se = s && s.session; if (!se) return go("set",{key});
+    if (se.pos>=se.items.length) return go("result",{key});
+    const it = se.items[se.pos], c = s.cards.find(x=>x.id===it.id);
+    const canUndo = undo && undo.key===key;
+    const top = `<div class="bar" style="margin:0 0 6px"><i style="width:${se.pos/se.items.length*100}%"></i></div><div class="muted" style="margin-bottom:10px">${se.pos+1} / ${se.items.length}${c.chapter?" · "+esc(c.chapter):""}</div><div class="card q">${esc(c.question)}</div>`;
+    const tools = `<div class="row"><button id="undo" ${canUndo?"":"disabled"}>↶ Rückgängig</button><button id="skip">Später zeigen</button></div>`;
+    const expl = c.explanation ? `<div class="card txt muted">${esc(c.explanation)}</div>` : "";
+    const wire = ()=>{ on("#undo", ()=>undoLast(s)); on("#skip", ()=>skip(s)); keys.s=()=>skip(s); keys.Backspace=()=>undoLast(s); };
+    const show = (body, foot) => { screen(s.title, top+body, foot, ()=>go("set",{key})); };
+    if (!it.mc){
+      const flip = ()=>{
+        keys = {};
+        show(`<div class="card txt">${esc(c.answer || c.correct.join("\n"))}</div>${expl}`,
+          `<div class="row rate"><button class="r1" data-r="1">Nicht gewusst</button><button class="r2" data-r="2">Teilweise</button><button class="r3" data-r="3">Gewusst</button></div>${tools}`);
+        wire(); on("[data-r]", el=>rate(s,+el.dataset.r));
+        for (const r of [1,2,3]) keys[r]=()=>rate(s,r);
+      };
+      show("", `<button class="pri" id="flip">Antwort zeigen</button>${tools}`);
+      wire(); on("#flip", flip); keys[" "]=keys.Enter=flip;
+      return;
+    }
+    const right = c.correct.length?c.correct:[c.answer], multi = right.length>1;
+    const opts = shuffle([...right.map(t=>({t,ok:true})), ...c.wrong.map(t=>({t,ok:false}))]);
+    const sel = new Set();
+    const solve = ()=>{
+      const hits = [...sel].filter(i=>opts[i].ok).length, miss = sel.size-hits;
+      const r = (hits===right.length && !miss) ? 3 : (multi && hits>miss) ? 2 : 1;
+      keys = {};
+      show(opts.map((o,i)=>`<button class="opt ${o.ok?"ok":sel.has(i)?"bad":""}" disabled>${o.ok?"✓ ":sel.has(i)?"✗ ":""}${esc(o.t)}</button>`).join("")
+        + `<p><b>${r===3?"Richtig!":r===2?"Teilweise richtig.":"Leider falsch."}</b></p>` + (c.answer && !right.includes(c.answer)?`<div class="card txt">${esc(c.answer)}</div>`:"") + expl,
+        `<button class="pri" id="next">Weiter</button>`);
+      const next = ()=>rate(s,r); on("#next", next); keys[" "]=keys.Enter=next;
+    };
+    show((multi?'<p class="muted">Mehrere Antworten sind richtig.</p>':"") + opts.map((o,i)=>`<button class="opt" data-o="${i}">${esc(o.t)}</button>`).join(""),
+      `${multi?'<button class="pri" id="check" disabled>Prüfen</button>':""}${tools}`);
+    wire();
+    const choose = el=>{
+      const i = +el.dataset.o;
+      if (!multi){ sel.add(i); return solve(); }
+      sel.has(i)?sel.delete(i):sel.add(i); el.classList.toggle("sel"); $("#check").disabled=!sel.size;
+    };
+    on("[data-o]", choose); on("#check", solve);
+    document.querySelectorAll("[data-o]").forEach((el,i)=>keys[i+1]=()=>choose(el));
+    if (multi) keys.Enter=()=>{ if(sel.size) solve(); };
+  },
+  result({key}){
+    const s = db.sets.find(x=>x.key===key), first = s.session.first, ids = Object.keys(first);
+    const n = r => ids.filter(i=>first[i]===r).length;
+    const missed = s.cards.filter(c=>first[c.id]===1);
+    s.session = null; save();
+    screen("Geschafft", `<div class="stats"><div><b>${n(3)}</b>gewusst</div><div><b>${n(2)}</b>teilweise</div><div><b>${n(1)}</b>nicht</div></div>`,
+      `${missed.length?`<button class="pri" id="miss">${missed.length} Fehler wiederholen</button>`:""}<button class="${missed.length?"":"pri"}" id="done">Fertig</button>`, ()=>go("set",{key}));
+    on("#miss", ()=>start(s, shuffle(missed))); on("#done", ()=>go("set",{key}));
+  }
+};
+
+$("#file").onchange = e => { const f=[...e.target.files]; e.target.value=""; if (f.length) importFiles(f); };
+addEventListener("keydown", e=>{
+  if (e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.target.tagName==="BUTTON" && (e.key===" "||e.key==="Enter")) return;
+  const fn = keys[e.key]; if (fn){ e.preventDefault(); fn(); }
+});
+go("home");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+</script>
+</body>
+</html>

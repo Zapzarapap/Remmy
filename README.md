@@ -9,6 +9,14 @@ mit **Leitner-System**, Prüfungsmodus und Statistik. Alles bleibt lokal auf dei
 | --- | --- |
 | ![Multiple Choice](docs/multiple-choice.png) | ![Karteikarte](docs/karteikarte-dunkel.png) |
 
+## Web-App (Handy & PC)
+
+Im Ordner [docs/](docs/) liegt eine schlanke Browser-Version: Karteikarten, Multiple Choice und Leitner-System,
+Import per Text oder Datei (auch `.remmy`-Sicherungen aus der Windows-App). Die Daten bleiben im Browser.
+
+Online stellen: *Settings → Pages → Deploy from a branch* → `main` / `/docs`.
+Auf dem iPhone in Safari öffnen und *Teilen → Zum Home-Bildschirm* wählen.
+
 ## Download
 
 Unter **[Releases](../../releases/latest)** gibt es zwei Varianten:

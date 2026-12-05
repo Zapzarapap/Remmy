@@ -3,7 +3,9 @@ name: Build Remmy
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**']   # Web-App: kein neues Windows-Release
   pull_request:
+    paths-ignore: ['docs/**']
   workflow_dispatch:
 
 permissions:
